@@ -714,6 +714,10 @@
     }[ch]));
   }
 
+  function projectColor(value) {
+    return /^#[\da-f]{6}$/i.test(value) ? value : '#64748b';
+  }
+
   function linkedRef(id) { return db.collection('control_room').doc(id); }
 
   function watchLinkedTasks() {
@@ -1204,18 +1208,30 @@
     linkedStatus.hidden = !linkedConnection;
     linkedStatus.textContent = linkedConnection;
     if (currentFilter === linkedProject && !linked.length) currentFilter = 'ALL';
-    const filtersHTML = [`<span class="chip ${currentFilter === 'ALL' ? 'active' : ''}" onclick="currentFilter='ALL';renderAll()">Tutti (${tasks.length})</span>`]
+    const filtersHTML = [`<span class="chip ${currentFilter === 'ALL' ? 'active' : ''}" data-project-filter="ALL">Tutti (${tasks.length})</span>`]
       .concat(state.projects.map(p => {
         const count = state.tasks.filter(t => t.projectId === p.id).length;
-        return `<span class="chip ${currentFilter === p.id ? 'active' : ''}" style="border-left:4px solid ${p.color}" onclick="currentFilter='${p.id}';renderAll()">${p.name} (${count})</span>`;
-      })).concat(linked.length ? ['<span class="chip '+(currentFilter === linkedProject ? 'active' : '')+'" onclick="currentFilter=\'ps_linked_actions\';renderBoard()">ProblemSolvingApp ('+linked.length+')</span>'] : []).join('');
-    document.getElementById('project-filters').innerHTML = filtersHTML;
+        return `<span class="chip ${currentFilter === p.id ? 'active' : ''}" style="border-left:4px solid ${projectColor(p.color)}" data-project-filter="${taskText(p.id)}">${taskText(p.name)} (${count})</span>`;
+      })).concat(linked.length ? ['<span class="chip '+(currentFilter === linkedProject ? 'active' : '')+'" data-linked-filter>ProblemSolvingApp ('+linked.length+')</span>'] : []).join('');
+    const filters = document.getElementById('project-filters');
+    filters.innerHTML = filtersHTML;
+    for (const chip of filters.querySelectorAll('[data-project-filter]')) {
+      chip.addEventListener('click', () => {
+        currentFilter = chip.dataset.projectFilter;
+        renderAll();
+      });
+    }
+    filters.querySelector('[data-linked-filter]')?.addEventListener('click', () => {
+      currentFilter = linkedProject;
+      renderBoard();
+    });
 
     const statuses = ['todo', 'doing', 'test', 'done'];
     statuses.forEach(st => {
       const items = tasks.filter(t => t.status === st && (currentFilter === 'ALL' || t.projectId === currentFilter));
       document.getElementById('cnt-' + st).textContent = items.length;
-      document.getElementById('col-' + st).innerHTML = items.map(t => {
+      const column = document.getElementById('col-' + st);
+      column.innerHTML = items.map(t => {
         const proj = t.linked ? {name:'ProblemSolvingApp',color:'#22707a'}
           : state.projects.find(p => p.id === t.projectId) || {name:'Altro',color:'#64748b'};
         const pending = linkedPending.has(t.id);
@@ -1223,9 +1239,9 @@
         const canRemind = t.linked && !pending && !t.reminder &&
           /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') && t.date >= todayISO() && t.status !== 'done';
         return `
-          <div class="task-card" style="border-left-color:${proj.color}">
+          <div class="task-card" style="border-left-color:${projectColor(proj.color)}">
             <div class="task-meta">
-              <span class="tag" style="background:${proj.color}">${proj.name}</span>
+              <span class="tag" style="background:${projectColor(proj.color)}">${taskText(proj.name)}</span>
               <span class="tag tag-site">${taskText(t.site)}</span>
             </div>
             <div class="task-title">${taskText(t.title)}</div>
@@ -1235,19 +1251,25 @@
               (t.date ? 'Scadenza: '+taskText(t.date)+'<br>' : '')+
               (reminderMessage || '')+'</div>' : ''}
             <div class="task-actions">
-              <select ${pending?'disabled':''} onchange="moveTask('${t.id}', this.value)">
+              <select ${pending?'disabled':''} data-task-status>
                 <option value="todo" ${t.status==='todo'?'selected':''}>📥 Da fare</option>
                 <option value="doing" ${t.status==='doing'?'selected':''}>⚙️ In corso</option>
                 <option value="test" ${t.status==='test'?'selected':''}>🧪 In test</option>
                 <option value="done" ${t.status==='done'?'selected':''}>✅ Fatto</option>
               </select>
-              <button class="btn btn-outline btn-sm" ${pending?'disabled':''} onclick="deleteTask('${t.id}')">🗑️</button>
-              ${canRemind ? `<button class="btn btn-outline btn-sm" onclick="remindLinkedOnTeams('${t.id}')">Promemoria Teams</button>` : ''}
+              <button class="btn btn-outline btn-sm" ${pending?'disabled':''} data-task-delete>🗑️</button>
+              ${canRemind ? `<button class="btn btn-outline btn-sm" data-task-remind>Promemoria Teams</button>` : ''}
             </div>
           </div>`;
       }).join('');
+      items.forEach((task, index) => {
+        const card = column.children[index];
+        const status = card.querySelector('[data-task-status]');
+        status.addEventListener('change', () => moveTask(task.id, status.value));
+        card.querySelector('[data-task-delete]').addEventListener('click', () => deleteTask(task.id));
+        card.querySelector('[data-task-remind]')?.addEventListener('click', () => remindLinkedOnTeams(task.id));
+      });
     });
-
   }
 
   function renderAll() {
@@ -1259,7 +1281,7 @@
     document.getElementById('btn-shift-afternoon').classList.toggle('active', state.settings.shift === 'afternoon');
     document.getElementById('active-shift-time-label').textContent = getActiveShiftTime();
 
-    const projOptions = state.projects.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    const projOptions = state.projects.map(p => `<option value="${taskText(p.id)}">${taskText(p.name)}</option>`).join('');
     document.getElementById('quick-project').innerHTML = projOptions;
     document.getElementById('al-project').innerHTML = projOptions;
     document.getElementById('edit-al-project').innerHTML = projOptions;
@@ -1277,26 +1299,34 @@
       once: 'Singola'
     };
 
-    document.getElementById('alerts-tbody').innerHTML = state.alerts.map(al => {
+    const alerts = document.getElementById('alerts-tbody');
+    alerts.innerHTML = state.alerts.map(al => {
       const proj = state.projects.find(p => p.id === al.projectId) || { name: 'Generale', color: '#64748b' };
       const isDue = al.nextDate <= today;
       const alTime = al.time || defaultShiftTime;
       if (isDue) dueCount++;
       return `
         <tr>
-          <td><strong>${al.title}</strong></td>
-          <td><span class="tag" style="background:${proj.color}">${proj.name}</span></td>
-          <td>${freqMap[al.freq] || al.freq}</td>
+          <td><strong>${taskText(al.title)}</strong></td>
+          <td><span class="tag" style="background:${projectColor(proj.color)}">${taskText(proj.name)}</span></td>
+          <td>${taskText(Object.prototype.hasOwnProperty.call(freqMap, al.freq) ? freqMap[al.freq] : al.freq)}</td>
           <td class="${isDue ? 'due-today' : 'due-ok'}">
-            ${al.nextDate} <span class="time-badge">⏰ ${alTime}</span> ${isDue ? '🔔' : ''}
+            ${taskText(al.nextDate)} <span class="time-badge">⏰ ${taskText(alTime)}</span> ${isDue ? '🔔' : ''}
           </td>
           <td style="display:flex; gap:5px; flex-wrap:wrap;">
-            ${isDue ? `<button class="btn btn-success btn-sm" onclick="completeAlert('${al.id}')">✔ Fatto</button>` : `<span style="font-size:0.78rem; color:var(--text-muted); align-self:center;">Programmato</span>`}
-            <button class="btn btn-outline btn-sm" onclick="openEditAlertModal('${al.id}')" title="Modifica testo, data o orario">✏️</button>
-            <button class="btn btn-outline btn-sm" onclick="deleteAlert('${al.id}')">🗑️</button>
+            ${isDue ? `<button class="btn btn-success btn-sm" data-alert-complete>✔ Fatto</button>` : `<span style="font-size:0.78rem; color:var(--text-muted); align-self:center;">Programmato</span>`}
+            <button class="btn btn-outline btn-sm" data-alert-edit title="Modifica testo, data o orario">✏️</button>
+            <button class="btn btn-outline btn-sm" data-alert-delete>🗑️</button>
           </td>
         </tr>`;
     }).join('');
+
+    state.alerts.forEach((alertItem, index) => {
+      const row = alerts.children[index];
+      row.querySelector('[data-alert-complete]')?.addEventListener('click', () => completeAlert(alertItem.id));
+      row.querySelector('[data-alert-edit]').addEventListener('click', () => openEditAlertModal(alertItem.id));
+      row.querySelector('[data-alert-delete]').addEventListener('click', () => deleteAlert(alertItem.id));
+    });
 
     const bellBadge = document.getElementById('bell-badge');
     bellBadge.textContent = dueCount;
@@ -1321,8 +1351,8 @@
 
     document.getElementById('projects-editor').innerHTML = state.projects.map((p, idx) => `
       <div class="proj-row proj-edit-row">
-        <input type="color" class="p-color" value="${p.color}" />
-        <input type="text" class="p-name" value="${p.name}" style="flex:1; min-width:180px;" />
+        <input type="color" class="p-color" value="${projectColor(p.color)}" />
+        <input type="text" class="p-name" value="${taskText(p.name)}" style="flex:1; min-width:180px;" />
         <button class="btn btn-outline btn-sm" onclick="removeProject(${idx})">✖</button>
       </div>
     `).join('');
