@@ -351,6 +351,13 @@
   
 .controlroom-link {display:inline-flex;align-items:center;gap:6px;text-decoration:none;white-space:nowrap;}
 .controlroom-link .ecosystem-icon {width:1.15em;height:1.15em;}
+    #tab-ps .nc-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.75rem}
+    #tab-ps .nc-field {display:grid;gap:.3rem;min-width:0}
+    #tab-ps .nc-field :is(input,textarea,select) {width:100%;min-width:0}
+    #tab-ps .nc-wide {grid-column:1/-1}
+    #tab-ps .nc-buttons {display:flex;flex-wrap:wrap;gap:.5rem}
+    #nc-history {display:grid;gap:.5rem;padding:0;list-style:none}
+    #nc-history button {max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
 </style>
 </head>
 <body>
@@ -418,7 +425,7 @@
   <div class="nav-tabs">
     <button class="tab-btn active" data-tab="kanban" onclick="switchTab('kanban')">📋 Board Progetti</button>
     <button class="tab-btn" data-tab="alerts" onclick="switchTab('alerts')">⏰ Scadenzario & Alert</button>
-    <button class="tab-btn" data-tab="ps" onclick="switchTab('ps')">🔍 Problem Solving NC</button>
+    <button class="tab-btn" data-tab="ps" onclick="switchTab('ps')">🔍 Rilevazioni NC</button>
     <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">🎨 Personalizza & Sync</button>
   </div>
 
@@ -503,32 +510,93 @@
     </div>
   </section>
 
-  <!-- 3. PROBLEM SOLVING NC -->
+  <!-- 3. RILEVAZIONI NC -->
   <section id="tab-ps" class="view-section">
     <div class="card">
+      <h3>Rilevazioni NC</h3>
+      <p>Le nuove rilevazioni e le relative attività sono salvate in questo browser. I dati della scheda non entrano nella sincronizzazione o nel backup cloud.</p>
+      <form id="nc-form">
+        <p>Numero rilevazione <output id="nc-number">Assegnato al salvataggio</output></p>
+        <div class="nc-grid">
+          <label class="nc-field">Data e ora della rilevazione
+            <input name="observed" type="datetime-local">
+          </label>
+          <label class="nc-field">Origine
+            <select name="origin"><option value="">Da definire</option><option>Interna</option><option>Cliente</option><option>Fornitore</option></select>
+          </label>
+          <label class="nc-field">Nome azienda · solo locale
+            <input name="company" type="text">
+          </label>
+          <label class="nc-field">Codice articolo
+            <input name="article" type="text">
+          </label>
+          <label class="nc-field">Lotto
+            <input name="lot" type="text">
+          </label>
+          <label class="nc-field">Tipologia di difetto
+            <input name="defect" type="text">
+          </label>
+          <label class="nc-field nc-wide">Descrizione del difetto
+            <textarea name="description" rows="2"></textarea>
+          </label>
+          <label class="nc-field">Data di inizio del problema
+            <input name="started" type="date">
+          </label>
+          <label class="nc-field">Quantità totale del lotto
+            <input name="total" type="number" min="0" max="9007199254740991" step="1" inputmode="numeric">
+          </label>
+          <label class="nc-field">Quantità controllata
+            <input name="checked" type="number" min="0" max="9007199254740991" step="1" inputmode="numeric">
+          </label>
+          <label class="nc-field">Quantità non conforme
+            <input name="failed" type="number" min="0" max="9007199254740991" step="1" inputmode="numeric">
+          </label>
+          <label class="nc-field nc-wide">Azione di contenimento
+            <textarea name="containment" rows="2"></textarea>
+          </label>
+          <label class="nc-field nc-wide">Note aggiuntive
+            <textarea name="notes" rows="2"></textarea>
+          </label>
+          <p>Difettosità <output id="nc-rate" aria-live="polite">—</output></p>
+        </div>
+        <div class="nc-buttons">
+          <button type="submit" class="btn">Salva rilevazione</button>
+          <button type="button" class="btn btn-outline" id="nc-new">Nuova rilevazione</button>
+        </div>
+      </form>
+      <p id="nc-status" role="status"></p>
+    </div>
+    <div class="card">
+      <h3>Storico rilevazioni</h3>
+      <ul id="nc-history"></ul>
+    </div>
+    <details class="card">
+      <summary>Report NC precedente</summary>
+      <div>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <h3>🔍 Dossier Problem Solving — Non Conformità Aziendale</h3>
-        <button class="btn btn-sm" onclick="savePS()">💾 Salva Scheda NC</button>
+        <p>Consultazione del report salvato nella versione precedente.</p>
       </div>
       <div class="ps-grid">
         <div class="form-group">
           <label>1. Descrizione Problema (Cosa, Dove, Quando, Quanti pz)</label>
-          <textarea id="ps-desc" placeholder="Descrivi la NC..."></textarea>
+          <textarea id="ps-desc" readonly></textarea>
         </div>
         <div class="form-group">
           <label>2. Analisi Cause & 5 Perché (I tuoi ragionamenti)</label>
-          <textarea id="ps-causes" placeholder="1° Perché... 2° Perché..."></textarea>
+          <textarea id="ps-causes" readonly></textarea>
         </div>
         <div class="form-group">
           <label>3. Dati da Verificare</label>
-          <textarea id="ps-data" placeholder="Quali verifiche hai impostato?"></textarea>
+          <textarea id="ps-data" readonly></textarea>
         </div>
         <div class="form-group">
           <label>4. Azioni Correttive & Verifica Efficacia</label>
-          <textarea id="ps-actions" placeholder="Contromisure applicate e risultati ottenuti..."></textarea>
+          <textarea id="ps-actions" readonly></textarea>
         </div>
       </div>
-    </div>
+      </div>
+    </details>
   </section>
 
   <!-- 4. PERSONALIZZA & SYNC -->
@@ -650,6 +718,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 
+<script src="./rilevazioni-nc.js?v=1"></script>
 <script>
   const todayISO = () => {
     const now = new Date();
@@ -1002,16 +1071,6 @@
     saveState();
   }
 
-  function savePS() {
-    state.ps = {
-      desc: document.getElementById('ps-desc').value,
-      causes: document.getElementById('ps-causes').value,
-      data: document.getElementById('ps-data').value,
-      actions: document.getElementById('ps-actions').value
-    };
-    saveState();
-    alert('Scheda Problem Solving salvata!');
-  }
 
   function addNewProjectRow() {
     state.projects.push({ id: 'p_' + Date.now(), name: 'Nuovo Progetto', color: '#8b5cf6' });
@@ -1203,14 +1262,14 @@
       title:action.title, desc:action.caseTitle, owner:action.owner, date:action.date,
       reminder:action.reminders?.[action.date], linked:true
     }));
-    const tasks = [...state.tasks,...linked];
+    const tasks = [...state.tasks,...linked,...(window.ncRilevazioni?.tasks() ?? [])];
     const linkedStatus = document.getElementById('linked-actions-status');
     linkedStatus.hidden = !linkedConnection;
     linkedStatus.textContent = linkedConnection;
     if (currentFilter === linkedProject && !linked.length) currentFilter = 'ALL';
     const filtersHTML = [`<span class="chip ${currentFilter === 'ALL' ? 'active' : ''}" data-project-filter="ALL">Tutti (${tasks.length})</span>`]
       .concat(state.projects.map(p => {
-        const count = state.tasks.filter(t => t.projectId === p.id).length;
+        const count = tasks.filter(t => t.projectId === p.id).length;
         return `<span class="chip ${currentFilter === p.id ? 'active' : ''}" style="border-left:4px solid ${projectColor(p.color)}" data-project-filter="${taskText(p.id)}">${taskText(p.name)} (${count})</span>`;
       })).concat(linked.length ? ['<span class="chip '+(currentFilter === linkedProject ? 'active' : '')+'" data-linked-filter>ProblemSolvingApp ('+linked.length+')</span>'] : []).join('');
     const filters = document.getElementById('project-filters');
@@ -1232,7 +1291,7 @@
       document.getElementById('cnt-' + st).textContent = items.length;
       const column = document.getElementById('col-' + st);
       column.innerHTML = items.map(t => {
-        const proj = t.linked ? {name:'ProblemSolvingApp',color:'#22707a'}
+        const proj = t.nc ? {name:'Rilevazioni NC',color:'#8b5cf6'} : t.linked ? {name:'ProblemSolvingApp',color:'#22707a'}
           : state.projects.find(p => p.id === t.projectId) || {name:'Altro',color:'#64748b'};
         const pending = linkedPending.has(t.id);
         const reminderMessage = {sent:'Promemoria Teams programmato',sending:'Invio Teams da verificare',uncertain:'Invio Teams da verificare'}[t.reminder?.state];
@@ -1251,6 +1310,7 @@
               (t.date ? 'Scadenza: '+taskText(t.date)+'<br>' : '')+
               (reminderMessage || '')+'</div>' : ''}
             <div class="task-actions">
+              ${t.nc ? '<button class="btn btn-outline btn-sm" type="button" data-nc-open>Apri rilevazione</button>' : `
               <select ${pending?'disabled':''} data-task-status>
                 <option value="todo" ${t.status==='todo'?'selected':''}>📥 Da fare</option>
                 <option value="doing" ${t.status==='doing'?'selected':''}>⚙️ In corso</option>
@@ -1258,12 +1318,19 @@
                 <option value="done" ${t.status==='done'?'selected':''}>✅ Fatto</option>
               </select>
               <button class="btn btn-outline btn-sm" ${pending?'disabled':''} data-task-delete>🗑️</button>
-              ${canRemind ? `<button class="btn btn-outline btn-sm" data-task-remind>Promemoria Teams</button>` : ''}
+              ${canRemind ? `<button class="btn btn-outline btn-sm" data-task-remind>Promemoria Teams</button>` : ''}`}
             </div>
           </div>`;
       }).join('');
       items.forEach((task, index) => {
         const card = column.children[index];
+        if (task.nc) {
+          card.querySelector('[data-nc-open]').addEventListener('click', () => {
+            switchTab('ps');
+            window.ncRilevazioni.open(task.id);
+          });
+          return;
+        }
         const status = card.querySelector('[data-task-status]');
         status.addEventListener('change', () => moveTask(task.id, status.value));
         card.querySelector('[data-task-delete]').addEventListener('click', () => deleteTask(task.id));
