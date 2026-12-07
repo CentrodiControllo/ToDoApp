@@ -8,6 +8,58 @@
   const formatter = new Intl.NumberFormat('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const validId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
   const preview = document.getElementById('nc-preview');
+  const remove = document.getElementById('nc-remove');
+  const removed = document.getElementById('nc-removed');
+  let actionId;
+  let changingArchive = false;
+  const isArchived = value => typeof value === 'string' && value.startsWith('archived_');
+
+  function archived(record) {
+    return remote.has(record.id) ? isArchived(remote.get(record.id).status) : record.archived === true;
+  }
+
+  async function setArchived(id, archive) {
+    if (changingArchive || !validId.test(id)) return;
+    const active = gateway;
+    const cloud = remote.get(id);
+    if (archive && !confirm(cloud
+      ? 'Sei sicuro di voler rimuovere questa rilevazione, l’attività e il fascicolo collegato? Potrai ripristinarli da Rilevazioni rimosse.'
+      : 'Sei sicuro di voler rimuovere la rilevazione da questo browser? Potrai ripristinarla da Rilevazioni rimosse.')) return;
+    if (cloud && (!active || active.account() !== active.uid)) {
+      status.textContent = 'Accedi a Firebase per aggiornare la rilevazione condivisa.';
+      return;
+    }
+    changingArchive = true;
+    try {
+      if (cloud) {
+        const ref = active.collection.doc(id);
+        const next = await active.db.runTransaction(async run => {
+          if (gateway !== active || active.account() !== active.uid) throw Error();
+          const snap = await run.get(ref);
+          if (!snap.exists) throw Error();
+          const oldStatus = snap.data().status;
+          if (oldStatus !== cloud.status) throw Error();
+          const status = archive ? 'archived_' + oldStatus : oldStatus.slice('archived_'.length);
+          run.update(ref,{status});
+          return status;
+        });
+        if (gateway === active) remote.set(id,{...cloud,status:next});
+      }
+      const key = prefix + id;
+      const raw = localStorage.getItem(key);
+      if (raw) localStorage.setItem(key,JSON.stringify({...JSON.parse(raw),archived:archive}));
+      if (actionId === id) reset();
+      status.textContent = archive ? 'Rilevazione rimossa. Puoi ripristinarla dallo storico.' : 'Rilevazione ripristinata.';
+    } catch {
+      status.textContent = 'Operazione non completata. Verifica la connessione o ricarica prima di riprovare.';
+    } finally {
+      changingArchive = false;
+      refreshHistory();
+      window.renderBoard?.();
+    }
+  }
+
+  remove.addEventListener('click', () => void setArchived(actionId,true));
   const dialog = document.getElementById('nc-share-dialog');
   const cloudStatus = document.getElementById('nc-cloud-status');
   const defect = document.getElementById('nc-share-defect');
@@ -42,7 +94,8 @@
   }
 
   function updatePreview() {
-    preview.disabled = !gateway || !savedVersion;
+    preview.disabled = !gateway || !savedVersion || isArchived(remote.get(actionId)?.status);
+    remove.disabled = !actionId || isArchived(remote.get(actionId)?.status);
   }
 
   function disconnect() {
@@ -52,6 +105,7 @@
     remote = new Map();
     cloudStatus.textContent = 'Condivisione disponibile dopo l’accesso a Firebase.';
     updatePreview();
+    refreshHistory();
     window.renderBoard?.();
   }
 
@@ -66,7 +120,9 @@
       if (gateway !== active) cloudStatus.textContent = '';
       gateway = active;
       remote = new Map(snapshot.docs.filter(doc => validId.test(doc.id)).map(doc => [doc.id,doc.data()]));
+      if (isArchived(remote.get(actionId)?.status)) reset();
       updatePreview();
+      refreshHistory();
       window.renderBoard?.();
     }, () => {
       if (account() !== uid) return;
@@ -98,6 +154,7 @@
       await active.db.runTransaction(async transaction => {
         if (active.account() !== active.uid) throw new Error('Sessione cambiata');
         const prior = await transaction.get(ref);
+        if (prior.exists && isArchived(prior.data().status)) throw Error('Rilevazione rimossa');
         transaction.set(ref, {...data,
           createdAt: prior.exists ? prior.data().createdAt : active.fieldValue.serverTimestamp(),
           status: prior.exists ? prior.data().status : 'todo'
@@ -153,6 +210,7 @@
     form.reset();
     editing = crypto.randomUUID();
     savedVersion = null;
+    actionId = undefined;
     number.value = 'Assegnato al salvataggio';
     form.elements.namedItem('observed').value = localDateTime();
     status.textContent = '';
@@ -168,6 +226,8 @@
       if (!record && remote.has(id)) {
         const {origin,defect} = remote.get(id);
         reset();
+        actionId = id;
+        updatePreview();
         status.textContent = 'NC-' + id.toUpperCase() + ' · ' + origin + ' · ' + defect +
           ' · La scheda privata è disponibile sul dispositivo di origine.';
         return;
@@ -176,7 +236,9 @@
       for (const name of new FormData(form).keys()) {
         form.elements.namedItem(name).value = record.fields[name] ?? '';
       }
+      if (archived(record)) return;
       editing = id;
+      actionId = id;
       savedVersion = raw;
       updatePreview();
       number.value = 'NC-' + id.toUpperCase();
@@ -191,7 +253,10 @@
 
   function refreshHistory() {
     try {
-      const items = records().map(record => {
+      const local = records();
+      const indexed = new Map(local.map(record => [record.id,record]));
+      for (const id of remote.keys()) if (!indexed.has(id)) indexed.set(id,{id,fields:{}});
+      const items = [...indexed.values()].filter(record => !archived(record)).map(record => {
         const li = document.createElement('li');
         const button = document.createElement('button');
         button.type = 'button';
@@ -212,6 +277,16 @@
         items.push(empty);
       }
       history.replaceChildren(...items);
+      removed.replaceChildren(...[...indexed.values()].filter(archived).map(record => {
+        const li = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-outline';
+        button.textContent = 'Ripristina NC-' + record.id.toUpperCase();
+        button.addEventListener('click', () => void setArchived(record.id,false));
+        li.append(button);
+        return li;
+      }));
     } catch {
       status.textContent = 'Archivio locale non disponibile.';
     }
@@ -233,6 +308,7 @@
       const raw = JSON.stringify({id: editing, created, fields});
       localStorage.setItem(key, raw);
       savedVersion = raw;
+      actionId = editing;
       updatePreview();
       number.value = 'NC-' + editing.toUpperCase();
       status.textContent = 'Rilevazione salvata in questo browser.';
@@ -252,7 +328,8 @@
     open, connect, disconnect,
     tasks() {
       try {
-        const ids = new Set([...records().map(record => record.id), ...remote.keys()]);
+        const ids = new Set([...records().filter(record => !archived(record)).map(record => record.id),
+          ...[...remote].filter(([,data]) => !isArchived(data.status)).map(([id]) => id)]);
         return [...ids].map(id => ({
           id, nc: true, projectId: 'p_nc', status: remote.get(id)?.status || 'todo',
           title: 'Rilevazione NC-' + id.toUpperCase()

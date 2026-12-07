@@ -355,11 +355,13 @@
     #tab-ps .nc-field {display:grid;gap:.3rem;min-width:0}
     #tab-ps .nc-field :is(input,textarea,select) {width:100%;min-width:0}
     #tab-ps .nc-wide {grid-column:1/-1}
-    #tab-ps .nc-buttons {display:flex;flex-wrap:wrap;gap:.5rem}
+    #tab-ps .nc-buttons {display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start}
+    #tab-ps .nc-buttons button {max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
+    @media(max-width:480px){#tab-ps .nc-buttons button{flex:1 1 11rem}}
     #nc-share-dialog {max-width:min(36rem,calc(100% - 2rem));background:var(--card-bg,#2d2043);color:var(--text-main,#fff);border:1px solid var(--primary);border-radius:1rem}
     #nc-share-summary {overflow-wrap:anywhere}
-    #nc-history {display:grid;gap:.5rem;padding:0;list-style:none}
-    #nc-history button {max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+    #nc-history,#nc-removed {display:grid;gap:.5rem;padding:0;list-style:none}
+    #nc-history button,#nc-removed button {max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
 </style>
 </head>
 <body>
@@ -565,6 +567,7 @@
           <button type="submit" class="btn">Salva rilevazione</button>
           <button type="button" class="btn btn-outline" id="nc-new">Nuova rilevazione</button>
           <button type="button" class="btn btn-outline" id="nc-preview" disabled>Anteprima per ProblemSolvingApp</button>
+          <button type="button" class="btn btn-outline" id="nc-remove" disabled>Rimuovi rilevazione</button>
         </div>
       </form>
       <p id="nc-status" role="status"></p>
@@ -590,6 +593,10 @@
     <div class="card">
       <h3>Storico rilevazioni</h3>
       <ul id="nc-history"></ul>
+      <details>
+        <summary>Rilevazioni rimosse</summary>
+        <ul id="nc-removed"></ul>
+      </details>
     </div>
     <details class="card">
       <summary>Report NC precedente</summary>
@@ -739,7 +746,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 
-<script src="./rilevazioni-nc.js?v=1"></script>
+<script src="./rilevazioni-nc.js?v=2"></script>
 <script>
   const todayISO = () => {
     const now = new Date();
