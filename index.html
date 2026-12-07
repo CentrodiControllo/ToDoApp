@@ -1418,14 +1418,20 @@
           <td>${taskText(Object.prototype.hasOwnProperty.call(freqMap, al.freq) ? freqMap[al.freq] : al.freq)}</td>
           <td class="${isDue ? 'due-today' : 'due-ok'}">
             ${taskText(al.nextDate)} <span class="time-badge">⏰ ${taskText(alTime)}</span> ${isDue ? '🔔' : ''}
-  </td>
-  <td>
-  <div style="display:grid; grid-template-columns:minmax(100px,1fr) 36px 36px; gap:5px; align-items:center;">
-    ${isDue ? `<button class="btn btn-success btn-sm" data-alert-complete>✔ Fatto</button>` : `<span style="font-size:0.78rem; color:var(--text-muted); text-align:center;">Programmato</span>`}
-    <button class="btn btn-outline btn-sm" style="width:36px; padding:0;" data-alert-edit title="Modifica testo, data o orario">✏️</button>
-    <button class="btn btn-outline btn-sm" style="width:36px; padding:0;" data-alert-delete>🗑️</button>
+</td>
+            <td>
+  <div style="display:grid; grid-template-columns:110px 36px 36px; gap:6px; align-items:center;">
+
+    ${isDue
+      ? `<button class="btn btn-sm" data-alert-complete style="width:110px; height:32px; box-sizing:border-box; padding:0; display:flex; align-items:center; justify-content:center; border-radius:12px; background:linear-gradient(160deg,#e1f8ed,#a9ddc7); color:#116b48; border:1px solid #ffffff; box-shadow:inset 0 1px 5px #ffffff;">✔ Fatto</button>`
+      : `<span style="width:110px; height:32px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-radius:12px; background:linear-gradient(160deg,#f8efff,#d5b9ef); color:#593680; border:1px solid #ffffff; box-shadow:inset 0 1px 5px #ffffff; font-size:0.78rem; font-weight:600;">Programmato</span>`}
+
+    <button class="btn btn-outline btn-sm" style="width:36px; height:32px; padding:0; display:flex; align-items:center; justify-content:center;" data-alert-edit title="Modifica testo, data o orario">✏️</button>
+
+    <button class="btn btn-outline btn-sm" style="width:36px; height:32px; padding:0; display:flex; align-items:center; justify-content:center;" data-alert-delete>🗑️</button>
+
   </div>
- </td>
+</td>
         </tr>`;
     }).join('');
 
