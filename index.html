@@ -1418,12 +1418,14 @@
           <td>${taskText(Object.prototype.hasOwnProperty.call(freqMap, al.freq) ? freqMap[al.freq] : al.freq)}</td>
           <td class="${isDue ? 'due-today' : 'due-ok'}">
             ${taskText(al.nextDate)} <span class="time-badge">⏰ ${taskText(alTime)}</span> ${isDue ? '🔔' : ''}
-          </td>
-          <td style="display:flex; gap:5px; flex-wrap:wrap;">
-            ${isDue ? `<button class="btn btn-success btn-sm" data-alert-complete>✔ Fatto</button>` : `<span style="font-size:0.78rem; color:var(--text-muted); align-self:center;">Programmato</span>`}
-            <button class="btn btn-outline btn-sm" data-alert-edit title="Modifica testo, data o orario">✏️</button>
-            <button class="btn btn-outline btn-sm" data-alert-delete>🗑️</button>
-          </td>
+  </td>
+  <td>
+  <div style="display:grid; grid-template-columns:minmax(100px,1fr) 36px 36px; gap:5px; align-items:center;">
+    ${isDue ? `<button class="btn btn-success btn-sm" data-alert-complete>✔ Fatto</button>` : `<span style="font-size:0.78rem; color:var(--text-muted); text-align:center;">Programmato</span>`}
+    <button class="btn btn-outline btn-sm" style="width:36px; padding:0;" data-alert-edit title="Modifica testo, data o orario">✏️</button>
+    <button class="btn btn-outline btn-sm" style="width:36px; padding:0;" data-alert-delete>🗑️</button>
+  </div>
+ </td>
         </tr>`;
     }).join('');
 
