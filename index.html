@@ -356,6 +356,8 @@
     #tab-ps .nc-field :is(input,textarea,select) {width:100%;min-width:0}
     #tab-ps .nc-wide {grid-column:1/-1}
     #tab-ps .nc-buttons {display:flex;flex-wrap:wrap;gap:.5rem}
+    #nc-share-dialog {max-width:min(36rem,calc(100% - 2rem));background:var(--card-bg,#2d2043);color:var(--text-main,#fff);border:1px solid var(--primary);border-radius:1rem}
+    #nc-share-summary {overflow-wrap:anywhere}
     #nc-history {display:grid;gap:.5rem;padding:0;list-style:none}
     #nc-history button {max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
 </style>
@@ -562,9 +564,28 @@
         <div class="nc-buttons">
           <button type="submit" class="btn">Salva rilevazione</button>
           <button type="button" class="btn btn-outline" id="nc-new">Nuova rilevazione</button>
+          <button type="button" class="btn btn-outline" id="nc-preview" disabled>Anteprima per ProblemSolvingApp</button>
         </div>
       </form>
       <p id="nc-status" role="status"></p>
+      <p id="nc-cloud-status" role="status"></p>
+      <dialog id="nc-share-dialog">
+        <h3>Versione da condividere</h3>
+        <p>Firebase riceverà solo i dati mostrati qui. Scegli una categoria generica.</p>
+        <label for="nc-share-defect">Categoria da condividere</label>
+        <select id="nc-share-defect">
+          <option value="non-specificato">Non specificata</option><option value="dimensionale">Dimensionale</option>
+          <option value="superficiale">Superficiale</option><option value="funzionale">Funzionale</option>
+          <option value="saldatura">Saldatura</option><option value="montaggio">Montaggio</option>
+          <option value="imballaggio">Imballaggio</option><option value="altro">Altro</option>
+        </select>
+        <label><input id="nc-share-quantities" type="checkbox"> Includi le quantità</label>
+        <p id="nc-share-summary"></p>
+        <div class="nc-buttons">
+          <button type="button" class="btn" id="nc-share-confirm">Conferma condivisione</button>
+          <button type="button" class="btn btn-outline" id="nc-share-cancel">Annulla</button>
+        </div>
+      </dialog>
     </div>
     <div class="card">
       <h3>Storico rilevazioni</h3>
@@ -1123,6 +1144,7 @@
   function startCloud() {
     if (unsubscribeCloud) unsubscribeCloud();
     db = firebase.firestore();
+    window.ncRilevazioni?.connect(db, () => auth.currentUser?.uid, firebase.firestore.FieldValue);
     watchLinkedTasks();
     const badge = document.getElementById('sync-status');
     badge.textContent = '☁️ Cloud Sincronizzato';
@@ -1144,6 +1166,7 @@
   }
 
   function stopCloud() {
+    window.ncRilevazioni?.disconnect();
     if (unsubscribeCloud) { unsubscribeCloud(); unsubscribeCloud = null; }
     linkedListener?.();
     linkedListener = null;
@@ -1310,7 +1333,7 @@
               (t.date ? 'Scadenza: '+taskText(t.date)+'<br>' : '')+
               (reminderMessage || '')+'</div>' : ''}
             <div class="task-actions">
-              ${t.nc ? '<button class="btn btn-outline btn-sm" type="button" data-nc-open>Apri rilevazione</button>' : `
+              ${t.nc ? '<button class="btn btn-outline btn-sm" type="button" data-nc-open>Vedi rilevazione</button>' : `
               <select ${pending?'disabled':''} data-task-status>
                 <option value="todo" ${t.status==='todo'?'selected':''}>📥 Da fare</option>
                 <option value="doing" ${t.status==='doing'?'selected':''}>⚙️ In corso</option>
