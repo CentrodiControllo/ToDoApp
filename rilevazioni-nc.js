@@ -65,6 +65,43 @@
   const defect = document.getElementById('nc-share-defect');
   const quantities = document.getElementById('nc-share-quantities');
   const confirmShare = document.getElementById('nc-share-confirm');
+  const summary = document.getElementById('nc-summary');
+  const summaryFields = document.getElementById('nc-summary-fields');
+  const labels = {
+    observed:'Data e ora',origin:'Origine',company:'Nome azienda',article:'Codice articolo',lot:'Lotto',
+    defect:'Tipologia di difetto',description:'Descrizione del difetto',started:'Inizio del problema',
+    total:'Quantità del lotto',checked:'Quantità controllata',failed:'Quantità non conforme',
+    containment:'Azione di contenimento',notes:'Note aggiuntive'
+  };
+  function percentage(fields) {
+    if (fields.checked === '' || fields.failed === '' || fields.checked == null || fields.failed == null) return '';
+    const checked = Number(fields.checked), failed = Number(fields.failed);
+    if (!Number.isSafeInteger(checked) || !Number.isSafeInteger(failed) || checked <= 0 ||
+        failed < 0 || failed > checked) return '';
+    if (fields.total != null && fields.total !== '') {
+      const total = Number(fields.total);
+      if (!Number.isSafeInteger(total) || total < checked) return '';
+    }
+    return formatter.format(failed / checked * 100) + '%';
+  }
+
+  function showSummary(fields) {
+    summary.hidden = !fields;
+    if (!fields) return;
+    const entries = Object.entries(labels).filter(([key]) => fields[key] != null && fields[key] !== '');
+    const nodes = entries.map(([key,label]) => [label,key === 'observed' ? String(fields[key]).replace('T',' ') : String(fields[key])]);
+    nodes.push(['Difettosità',percentage(fields) || 'Non calcolabile']);
+    summaryFields.replaceChildren(...nodes.map(([label,value]) => {
+      const group = document.createElement('div');
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      term.textContent = label;
+      detail.textContent = value;
+      group.append(term,detail);
+      return group;
+    }));
+  }
+
   const origins = new Map([['Interna','interna'],['Cliente','cliente'],['Fornitore','fornitore']]);
   let remote = new Map();
   let subscription;
@@ -89,6 +126,7 @@
     document.getElementById('nc-share-summary').textContent = [
       'NC-' + review.id.toUpperCase(), 'Origine: ' + data.origin,
       'Categoria: ' + defect.selectedOptions[0].textContent, ...optional,
+      ...(percentage(data) ? ['Difettosità: ' + percentage(data)] : []),
       'Firestore registra la data della prima condivisione.'
     ].join(' · ');
   }
@@ -136,7 +174,7 @@
     if (!gateway || !savedVersion) return;
     review = JSON.parse(savedVersion);
     defect.value = remote.get(review.id)?.defect || 'non-specificato';
-    quantities.checked = false;
+    quantities.checked = ['total','checked','failed'].some(key => review.fields[key] !== '' && review.fields[key] != null);
     showProjection();
     dialog.showModal();
   });
@@ -214,6 +252,7 @@
     number.value = 'Assegnato al salvataggio';
     form.elements.namedItem('observed').value = localDateTime();
     status.textContent = '';
+    showSummary(null);
     calculate();
     updatePreview();
   }
@@ -224,10 +263,12 @@
       const raw = localStorage.getItem(prefix + id);
       const record = JSON.parse(raw);
       if (!record && remote.has(id)) {
-        const {origin,defect} = remote.get(id);
+        const data = remote.get(id);
+        const {origin,defect} = data;
         reset();
         actionId = id;
         updatePreview();
+        showSummary({origin,defect,total:data.total,checked:data.checked,failed:data.failed});
         status.textContent = 'NC-' + id.toUpperCase() + ' · ' + origin + ' · ' + defect +
           ' · La scheda privata è disponibile sul dispositivo di origine.';
         return;
@@ -243,6 +284,7 @@
       updatePreview();
       number.value = 'NC-' + id.toUpperCase();
       status.textContent = 'Rilevazione aperta.';
+      showSummary(record.fields);
       calculate();
       form.scrollIntoView({block: 'start'});
       form.elements.namedItem('observed').focus({preventScroll: true});
@@ -265,7 +307,8 @@
           'NC-' + record.id.toUpperCase(),
           record.fields.observed?.replace('T', ' '),
           record.fields.origin,
-          record.fields.defect
+          record.fields.defect,
+          percentage(record.fields) || percentage(remote.get(record.id) || {})
         ].filter(Boolean).join(' · ');
         button.addEventListener('click', () => open(record.id));
         li.append(button);
@@ -312,6 +355,7 @@
       updatePreview();
       number.value = 'NC-' + editing.toUpperCase();
       status.textContent = 'Rilevazione salvata in questo browser.';
+      showSummary(fields);
       refreshHistory();
       window.renderBoard?.();
     } catch {

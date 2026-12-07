@@ -355,6 +355,11 @@
     #tab-ps .nc-field {display:grid;gap:.3rem;min-width:0}
     #tab-ps .nc-field :is(input,textarea,select) {width:100%;min-width:0}
     #tab-ps .nc-wide {grid-column:1/-1}
+    #nc-rate {font-size:1.1em;font-weight:700}
+    #nc-summary {border-top:1px solid currentColor;padding-top:.75rem}
+    #nc-summary-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.65rem}
+    #nc-summary-fields dt {font-weight:650}
+    #nc-summary-fields dd {margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
     #tab-ps .nc-buttons {display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-start}
     #tab-ps .nc-buttons button {max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
     @media(max-width:480px){#tab-ps .nc-buttons button{flex:1 1 11rem}}
@@ -561,7 +566,7 @@
           <label class="nc-field nc-wide">Note aggiuntive
             <textarea name="notes" rows="2"></textarea>
           </label>
-          <p>Difettosità <output id="nc-rate" aria-live="polite">—</output></p>
+          <p><strong>Difettosità</strong> <output id="nc-rate" aria-live="polite">—</output><br><small>Pezzi non conformi ÷ pezzi controllati × 100</small></p>
         </div>
         <div class="nc-buttons">
           <button type="submit" class="btn">Salva rilevazione</button>
@@ -571,10 +576,14 @@
         </div>
       </form>
       <p id="nc-status" role="status"></p>
+      <section id="nc-summary" hidden aria-labelledby="nc-summary-title">
+        <h4 id="nc-summary-title">Riepilogo della rilevazione salvata</h4>
+        <dl id="nc-summary-fields"></dl>
+      </section>
       <p id="nc-cloud-status" role="status"></p>
       <dialog id="nc-share-dialog">
         <h3>Versione da condividere</h3>
-        <p>Firebase riceverà solo i dati mostrati qui. Scegli una categoria generica.</p>
+        <p>Controlla i dati prima dell’invio. Firebase riceverà solo i dati mostrati qui. Sullo stesso browser ProblemSolvingApp può aprire anche gli appunti privati della scheda.</p>
         <label for="nc-share-defect">Categoria da condividere</label>
         <select id="nc-share-defect">
           <option value="non-specificato">Non specificata</option><option value="dimensionale">Dimensionale</option>
@@ -746,7 +755,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 
-<script src="./rilevazioni-nc.js?v=2"></script>
+<script src="./rilevazioni-nc.js?v=3"></script>
 <script>
   const todayISO = () => {
     const now = new Date();
