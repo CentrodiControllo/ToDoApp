@@ -677,14 +677,19 @@
     <div class="card">
       <h3>☁️ Sincronizzazione Sicura PC ↔ Telefono (Firebase Cloud)</h3>
       <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:10px;">
-        Incolla qui la configurazione JSON del tuo progetto Firebase per sincronizzare automaticamente PC e smartphone con accesso protetto.
+        La connessione a Firebase è preconfigurata. Accedi con il tuo account per sincronizzare automaticamente PC, tablet e smartphone.
       </p>
-      <div class="form-group" style="margin-bottom:10px;">
-        <label>Codice firebaseConfig (JSON)</label>
-        <textarea id="firebase-config-input" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "..."}'></textarea>
-      </div>
+      <details style="margin-bottom:10px;">
+        <summary>Configurazione Firebase avanzata</summary>
+        <div class="form-group" style="margin-top:8px;">
+          <label>Codice firebaseConfig (JSON)</label>
+          <textarea id="firebase-config-input" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "..."}'></textarea>
+          <button type="button" class="btn btn-outline" onclick="saveFirebaseConfig()">Salva configurazione manuale</button>
+        </div>
+      </details>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn" onclick="saveFirebaseConfig()">🔗 Connetti Cloud</button>
+        <button class="btn" onclick="connectAutomaticCloud()">🔗 Connetti Cloud</button>
+        <button id="pre-auto-backup" class="btn btn-outline" style="display:none" onclick="exportPreAutoBackup()">⬇️ Backup locale prima della connessione</button>
         <button class="btn btn-outline" onclick="doLogout()">🚪 Esci</button>
         <button class="btn btn-outline" onclick="exportBackupJSON()">⬇️ Esporta Backup JSON</button>
         <label class="btn btn-outline" style="cursor:pointer;">
@@ -1136,13 +1141,31 @@
     alert('Personalizzazioni salvate!');
   }
 
+  // Configurazione pubblica del client Firebase: l'accesso ai dati richiede autenticazione e regole Firestore.
+  const defaultFirebaseConfig = {
+    apiKey: "AIzaSyBmhkKww3N-F4btREviYOcM2Z9mRuHLlcg",
+    authDomain: "centrodicontrollo-388ee.firebaseapp.com",
+    projectId: "centrodicontrollo-388ee",
+    storageBucket: "centrodicontrollo-388ee.firebasestorage.app",
+    messagingSenderId: "341704822886",
+    appId: "1:341704822886:web:79b6816229ca5a567edda7"
+  };
+
   function initFirebase() {
-    const raw = localStorage.getItem('cr_firebase_cfg');
-    if (!raw) return;
+    if (auth) return;
     try {
-      const cfg = JSON.parse(raw);
+      const raw = localStorage.getItem('cr_firebase_cfg');
+      const cfg = raw ? JSON.parse(raw) : defaultFirebaseConfig;
+      // Prima di collegare automaticamente un vecchio dispositivo locale, conserva i dati già presenti.
+      if (!raw) {
+        const previous = localStorage.getItem('cr_state_v1');
+        if (previous && !localStorage.getItem('cr_state_prima_firebase_auto')) {
+          localStorage.setItem('cr_state_prima_firebase_auto', previous);
+        }
+      }
       if (!firebase.apps.length) firebase.initializeApp(cfg);
       auth = firebase.auth();
+      if (!raw) localStorage.setItem('cr_firebase_cfg', JSON.stringify(cfg));
       auth.onAuthStateChanged((user) => {
         if (user) {
           document.getElementById('login-overlay').style.display = 'none';
@@ -1211,13 +1234,33 @@
     if (auth) auth.signOut();
   }
 
+  function connectAutomaticCloud() {
+    if (!auth) initFirebase();
+    if (auth && !auth.currentUser) document.getElementById('login-overlay').style.display = 'flex';
+    if (auth?.currentUser) startCloud();
+  }
+
+  function exportPreAutoBackup() {
+    const raw = localStorage.getItem('cr_state_prima_firebase_auto');
+    if (!raw) return;
+    const url = URL.createObjectURL(new Blob([raw], {type:'application/json'}));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ToDoApp_prima_connessione_automatica.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function saveFirebaseConfig() {
     const raw = document.getElementById('firebase-config-input').value.trim();
     try {
       JSON.parse(raw);
       localStorage.setItem('cr_firebase_cfg', raw);
-      initFirebase();
-      alert('Configurazione Firebase salvata! Effettua ora l\'accesso.');
+      if (auth) {
+        alert('Configurazione salvata. Ricarica la pagina per applicarla.');
+      } else {
+        initFirebase();
+      }
     } catch (e) {
       alert('Formato JSON non valido. Controlla le parentesi graffe e le virgolette.');
     }
@@ -1460,7 +1503,8 @@
     document.getElementById('set-theme-mode').value = state.settings.themeMode;
     document.getElementById('set-time-morning').value = state.settings.morningTime;
     document.getElementById('set-time-afternoon').value = state.settings.afternoonTime;
-    document.getElementById('firebase-config-input').value = localStorage.getItem('cr_firebase_cfg') || '';
+    document.getElementById('firebase-config-input').value = localStorage.getItem('cr_firebase_cfg') || JSON.stringify(defaultFirebaseConfig, null, 2);
+    document.getElementById('pre-auto-backup').style.display = localStorage.getItem('cr_state_prima_firebase_auto') ? '' : 'none';
     document.getElementById('teams-webhook-input').value = localStorage.getItem('cr_teams_webhook') || '';
 
     document.getElementById('projects-editor').innerHTML = state.projects.map((p, idx) => `
