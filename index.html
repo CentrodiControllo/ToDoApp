@@ -367,6 +367,7 @@
     #nc-share-summary {overflow-wrap:anywhere}
     #nc-history,#nc-removed {display:grid;gap:.5rem;padding:0;list-style:none}
     #nc-history button,#nc-removed button {max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -400,6 +401,7 @@
     <div class="shift-box" title="Imposta l'orario di default dei nuovi promemoria in base al turno">
       <button class="shift-btn active" id="btn-shift-morning" onclick="setShift('morning')">☀️ Mattina (06-14)</button>
       <button class="shift-btn" id="btn-shift-afternoon" onclick="setShift('afternoon')">🌙 Pomeriggio (14-22)</button>
+      <button class="shift-btn" id="btn-shift-auto" onclick="toggleAutoShift()">Alternanza: OFF</button>
     </div>
     <a class="btn btn-outline controlroom-link" href="https://centrodicontrollo.github.io/ControlRoom/"><svg class="ecosystem-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/></svg> ControlRoom</a>
     <button class="bell-btn" onclick="switchTab('alerts')" title="Controlla i promemoria di oggi">
@@ -425,8 +427,7 @@
         <span>🔔 Promemoria</span>
       </label>
       <span id="quick-alert-fields" style="display:none; align-items:center; gap:6px; flex-wrap:wrap;">
-        <input type="date" id="quick-al-date" />
-        <input type="time" id="quick-al-time" />
+        <button type="button" class="btn btn-outline" onclick="openQuickReminder()">Configura frequenza e orari</button>
       </span>
       <button class="btn" onclick="addQuickTask()">+ Aggiungi</button>
   </div>
@@ -480,9 +481,9 @@
         </div>
         <div class="form-group">
           <label>Frequenza</label>
-          <select id="al-freq">
+          <select id="al-freq" onchange="updateReminderFields('al')">
             <option value="daily">Ogni Giorno</option>
-            <option value="weekly">Ogni Settimana (+7 gg)</option>
+            <option value="weekly">Ogni settimana (giorno della data scelta)</option><option value="custom">Personalizzato</option>
             <option value="monthly">Ogni Mese (+30 gg)</option>
             <option value="bimonthly">Ogni 2 Mesi (+60 gg)</option>
             <option value="once">Data Singola</option>
@@ -496,6 +497,9 @@
           <label>Orario Avviso</label>
           <input type="time" id="al-time" />
         </div>
+<div class="form-group"><label for="al-mode">Modalità orario</label><select id="al-mode" onchange="updateReminderFields('al')"><option value="fixed">Orario fisso</option><option value="shift">In base al turno</option></select></div>
+<div class="form-group" id="al-days-box" hidden><label>Giorni di avviso</label><div style="display:flex;flex-wrap:wrap;gap:8px"><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="0"> Dom</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="1"> Lun</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="2"> Mar</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="3"> Mer</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="4"> Gio</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="5"> Ven</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="6"> Sab</label></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('al',[1,2,3,4,5])">Lun–Ven</button><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('al',[0,6])">Weekend</button></div></div>
+<div class="form-group" id="al-shift-box" hidden><label for="al-morning">Turno mattina (06–14)</label><input type="time" id="al-morning"><label for="al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="al-afternoon"><small>Avvisi nella app; Teams non riprogramma gli orari al cambio turno.</small></div>
       </div>
       <button class="btn" onclick="addAlert()">💾 Salva Promemoria</button>
     </div>
@@ -732,9 +736,9 @@
       </div>
       <div class="form-group">
         <label>Frequenza</label>
-        <select id="edit-al-freq">
+        <select id="edit-al-freq" onchange="updateReminderFields('edit-al')">
           <option value="daily">Ogni Giorno</option>
-          <option value="weekly">Ogni Settimana (+7 gg)</option>
+          <option value="weekly">Ogni settimana (giorno della data scelta)</option><option value="custom">Personalizzato</option>
           <option value="monthly">Ogni Mese (+30 gg)</option>
           <option value="bimonthly">Ogni 2 Mesi (+60 gg)</option>
           <option value="once">Data Singola</option>
@@ -748,6 +752,9 @@
         <label>Orario Avviso</label>
         <input type="time" id="edit-al-time" />
       </div>
+<div class="form-group"><label for="edit-al-mode">Modalità orario</label><select id="edit-al-mode" onchange="updateReminderFields('edit-al')"><option value="fixed">Orario fisso</option><option value="shift">In base al turno</option></select></div>
+<div class="form-group" id="edit-al-days-box" hidden><label>Giorni di avviso</label><div style="display:flex;flex-wrap:wrap;gap:8px"><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="0"> Dom</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="1"> Lun</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="2"> Mar</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="3"> Mer</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="4"> Gio</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="5"> Ven</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="6"> Sab</label></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('edit-al',[1,2,3,4,5])">Lun–Ven</button><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('edit-al',[0,6])">Weekend</button></div></div>
+<div class="form-group" id="edit-al-shift-box" hidden><label for="edit-al-morning">Turno mattina (06–14)</label><input type="time" id="edit-al-morning"><label for="edit-al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="edit-al-afternoon"><small>Avvisi nella app; Teams non riprogramma gli orari al cambio turno.</small></div>
     </div>
     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
       <button class="btn btn-outline" onclick="closeEditAlertModal()">Annulla</button>
@@ -967,14 +974,76 @@
     renderAll();
   }
 
-  function getActiveShiftTime() {
-    return state.settings.shift === 'morning' ? state.settings.morningTime : state.settings.afternoonTime;
+  // Date civili: nessuno slittamento per ora legale.
+  function civilDay(date) { return Date.parse(date+'T00:00:00Z') / 86400000; }
+  function mondayNumber(date) { const n=civilDay(date); return n-((n+3)%7+7)%7; }
+  function shiftForDate(date, settings=state.settings) {
+    const base=settings.shift==='afternoon'?'afternoon':'morning';
+    if (!settings.autoShift || !Number.isFinite(civilDay(settings.shiftAnchor))) return base;
+    const diff=Math.round((mondayNumber(date)-mondayNumber(settings.shiftAnchor))/7);
+    return Math.abs(diff%2)===1 ? (base==='morning'?'afternoon':'morning') : base;
   }
-
+  function getActiveShiftTime() {
+    return shiftForDate(todayISO())==='morning' ? state.settings.morningTime : state.settings.afternoonTime;
+  }
   function setShift(shift) {
     state.settings.shift = shift;
-    document.getElementById('al-time').value = getActiveShiftTime();
+    state.settings.shiftAnchor = todayISO();
     saveState();
+  }
+  function toggleAutoShift() {
+    const active=shiftForDate(todayISO());
+    state.settings.shift=active;
+    state.settings.shiftAnchor=todayISO();
+    state.settings.autoShift=!state.settings.autoShift;
+    saveState();
+  }
+  function reminderTime(al, settings=state.settings) {
+    if(al.timeMode==='shift') return (shiftForDate(al.nextDate,settings)==='morning'?al.morningTime:al.afternoonTime)||al.time||'08:30';
+    return al.time||'08:30';
+  }
+  function weekday(date) { return new Date(date+'T00:00:00Z').getUTCDay(); }
+  function nextSelectedDate(date, days) {
+    for(let i=0;i<7;i++){const d=addDaysISO(date,i);if(days.includes(weekday(d)))return d;}
+    return date;
+  }
+  function selectReminderDays(p,days) {
+    document.querySelectorAll('[data-reminder-day="'+p+'"]').forEach(el=>el.checked=days.includes(Number(el.value)));
+  }
+  function updateReminderFields(p) {
+    const mode=document.getElementById(p+'-mode').value;
+    document.getElementById(p+'-days-box').hidden=document.getElementById(p+'-freq').value!=='custom';
+    document.getElementById(p+'-shift-box').hidden=mode!=='shift';
+    document.getElementById(p+'-time').closest('.form-group').hidden=mode==='shift';
+  }
+  function fillReminderFields(p,al={}) {
+    document.getElementById(p+'-mode').value=al.timeMode==='shift'?'shift':'fixed';
+    document.getElementById(p+'-morning').value=al.morningTime||state.settings.morningTime||'08:30';
+    document.getElementById(p+'-afternoon').value=al.afternoonTime||state.settings.afternoonTime||'16:00';
+    selectReminderDays(p,Array.isArray(al.days)?al.days:[1,2,3,4,5]);
+    updateReminderFields(p);
+  }
+  function readReminderFields(p) {
+    const get=k=>document.getElementById(p+'-'+k).value;
+    const freq=get('freq'), timeMode=get('mode'), days=[...document.querySelectorAll('[data-reminder-day="'+p+'"]:checked')].map(e=>Number(e.value));
+    let nextDate=get('date')||todayISO();
+    const time=get('time')||getActiveShiftTime(), morningTime=get('morning'), afternoonTime=get('afternoon');
+    const valid=t=>/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(t);
+    if(freq==='custom'&&!days.length){alert('Seleziona almeno un giorno.');return null;}
+    if(timeMode==='shift'&&(!valid(morningTime)||!valid(afternoonTime))){alert('Inserisci entrambi gli orari del turno.');return null;}
+    if(timeMode==='fixed'&&!valid(time)){alert('Inserisci un orario valido.');return null;}
+    if(freq==='custom')nextDate=nextSelectedDate(nextDate,days);
+    return {freq,nextDate,time,timeMode,days:freq==='custom'?days:[],morningTime,afternoonTime};
+  }
+  function openQuickReminder(){
+    document.getElementById('al-title').value=document.getElementById('quick-text').value;
+    document.getElementById('al-project').value=document.getElementById('quick-project').value;
+    document.getElementById('al-freq').value='once';
+    document.getElementById('al-date').value=todayISO();
+    document.getElementById('al-time').value=getActiveShiftTime();
+    fillReminderFields('al');
+    switchTab('alerts');
+    document.getElementById('al-title').focus();
   }
 
   function switchTab(tabName) {
@@ -985,12 +1054,6 @@
   function toggleQuickAlertFields() {
     const on = document.getElementById('quick-is-alert').checked;
     document.getElementById('quick-alert-fields').style.display = on ? 'inline-flex' : 'none';
-    if (on) {
-      const d = document.getElementById('quick-al-date');
-      const t = document.getElementById('quick-al-time');
-      if (!d.value) d.value = todayISO();
-      if (!t.value) t.value = getActiveShiftTime();
-    }
   }
 
   function addQuickTask() {
@@ -998,23 +1061,7 @@
     const title = input.value.trim();
     if (!title) return;
     const isAlert = document.getElementById('quick-is-alert').checked;
-    if (isAlert) {
-      const nuovo = {
-        id: 'a_' + Date.now(),
-        title,
-        projectId: document.getElementById('quick-project').value,
-        freq: 'once',
-        nextDate: document.getElementById('quick-al-date').value || todayISO(),
-        time: document.getElementById('quick-al-time').value || getActiveShiftTime()
-      };
-      state.alerts.push(nuovo);
-      sendAlertToTeams(nuovo);
-      input.value = '';
-      document.getElementById('quick-is-alert').checked = false;
-      toggleQuickAlertFields();
-      saveState();
-      return;
-    }
+    if (isAlert) { openQuickReminder(); return; }
     state.tasks.unshift({
       id: 't_' + Date.now(),
       projectId: document.getElementById('quick-project').value,
@@ -1047,20 +1094,16 @@
 
   function addAlert() {
     const title = document.getElementById('al-title').value.trim();
-    const date = document.getElementById('al-date').value || todayISO();
-    const time = document.getElementById('al-time').value || getActiveShiftTime();
     if (!title) return;
-    const nuovo = {
-      id: 'a_' + Date.now(),
-      title,
-      projectId: document.getElementById('al-project').value,
-      freq: document.getElementById('al-freq').value,
-      nextDate: date,
-      time
-    };
+    const schedule=readReminderFields('al');
+    if(!schedule)return;
+    const nuovo={id:'a_'+Date.now(),title,projectId:document.getElementById('al-project').value,...schedule};
     state.alerts.push(nuovo);
     sendAlertToTeams(nuovo);
     document.getElementById('al-title').value = '';
+    document.getElementById('quick-text').value = '';
+    document.getElementById('quick-is-alert').checked = false;
+    toggleQuickAlertFields();
     saveState();
   }
 
@@ -1073,6 +1116,7 @@
     document.getElementById('edit-al-freq').value = al.freq;
     document.getElementById('edit-al-date').value = al.nextDate;
     document.getElementById('edit-al-time').value = al.time || getActiveShiftTime();
+    fillReminderFields('edit-al',al);
     document.getElementById('edit-alert-modal').classList.add('open');
   }
 
@@ -1086,11 +1130,11 @@
     if (!al) return;
     const newTitle = document.getElementById('edit-al-title').value.trim();
     if (!newTitle) return alert('Inserisci un titolo per il promemoria.');
+    const schedule=readReminderFields('edit-al');
+    if(!schedule)return;
     al.title = newTitle;
     al.projectId = document.getElementById('edit-al-project').value;
-    al.freq = document.getElementById('edit-al-freq').value;
-    al.nextDate = document.getElementById('edit-al-date').value || todayISO();
-    al.time = document.getElementById('edit-al-time').value || getActiveShiftTime();
+    Object.assign(al,schedule);
     closeEditAlertModal();
     saveState();
   }
@@ -1100,7 +1144,8 @@
     if (!al) return;
     const today = todayISO();
     if (al.freq === 'daily') al.nextDate = addDaysISO(today, 1);
-    else if (al.freq === 'weekly') al.nextDate = addDaysISO(today, 7);
+    else if (al.freq === 'weekly') al.nextDate = nextSelectedDate(addDaysISO(today,1),[weekday(al.nextDate)]);
+    else if (al.freq === 'custom') { if(!Array.isArray(al.days)||!al.days.length)return alert('Modifica i giorni del promemoria.'); al.nextDate=nextSelectedDate(addDaysISO(today,1),al.days); }
     else if (al.freq === 'monthly') al.nextDate = addDaysISO(today, 30);
     else if (al.freq === 'bimonthly') al.nextDate = addDaysISO(today, 60);
     else state.alerts = state.alerts.filter(x => x.id !== id);
@@ -1288,7 +1333,7 @@
   /* Manda a Power Automate il promemoria: il flusso aspetta l'ora e scrive su Teams.
      'quando' è in UTC (ISO). Se manca l'URL non fa nulla. */
   function sendAlertToTeams(al) {
-    if (!localStorage.getItem('cr_teams_webhook')) return;
+    if (al.timeMode==='shift' || !localStorage.getItem('cr_teams_webhook')) return;
     const quando = new Date(al.nextDate + 'T' + (al.time || '08:30') + ':00');
     if (isNaN(quando.getTime())) return;
     const pr = (state.projects || []).find(x => x.id === al.projectId);
@@ -1426,8 +1471,9 @@
     document.getElementById('meta-theme-color').content = state.settings.primaryColor;
     document.body.classList.toggle('light-mode', state.settings.themeMode === 'light');
     document.getElementById('app-title-display').textContent = state.settings.appName;
-    document.getElementById('btn-shift-morning').classList.toggle('active', state.settings.shift === 'morning');
-    document.getElementById('btn-shift-afternoon').classList.toggle('active', state.settings.shift === 'afternoon');
+    document.getElementById('btn-shift-morning').classList.toggle('active', shiftForDate(todayISO()) === 'morning');
+    document.getElementById('btn-shift-afternoon').classList.toggle('active', shiftForDate(todayISO()) === 'afternoon');
+    document.getElementById('btn-shift-auto').textContent='Alternanza: '+(state.settings.autoShift?'ON':'OFF');
     document.getElementById('active-shift-time-label').textContent = getActiveShiftTime();
 
     const projOptions = state.projects.map(p => `<option value="${taskText(p.id)}">${taskText(p.name)}</option>`).join('');
@@ -1443,6 +1489,7 @@
     const freqMap = {
       daily: 'Ogni giorno',
       weekly: 'Settimanale',
+      custom: 'Personalizzato',
       monthly: 'Mensile',
       bimonthly: 'Ogni 2 mesi',
       once: 'Singola'
@@ -1452,15 +1499,17 @@
     alerts.innerHTML = state.alerts.map(al => {
       const proj = state.projects.find(p => p.id === al.projectId) || { name: 'Generale', color: '#64748b' };
       const isDue = al.nextDate <= today;
-      const alTime = al.time || defaultShiftTime;
+      const alTime = reminderTime(al);
+      const dayNames=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+      const freqLabel=al.freq==='custom'&&Array.isArray(al.days)?al.days.map(d=>dayNames[d]).filter(Boolean).join(', '):freqMap[al.freq]||al.freq;
       if (isDue) dueCount++;
       return `
         <tr>
           <td><strong>${taskText(al.title)}</strong></td>
           <td><span class="tag" style="background:${projectColor(proj.color)}">${taskText(proj.name)}</span></td>
-          <td>${taskText(Object.prototype.hasOwnProperty.call(freqMap, al.freq) ? freqMap[al.freq] : al.freq)}</td>
+          <td>${taskText(freqLabel)}</td>
           <td class="${isDue ? 'due-today' : 'due-ok'}">
-            ${taskText(al.nextDate)} <span class="time-badge">⏰ ${taskText(alTime)}</span> ${isDue ? '🔔' : ''}
+            ${taskText(al.nextDate)} <span class="time-badge">⏰ ${taskText(alTime)}</span> ${al.timeMode==='shift'?' · Turno':''} ${isDue ? '🔔' : ''}
 </td>
             <td>
   <div style="display:grid; grid-template-columns:110px 36px 36px; gap:6px; align-items:center;">
@@ -1528,6 +1577,7 @@
   document.getElementById('al-date').value = todayISO();
   document.getElementById('al-time').value = getActiveShiftTime();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  fillReminderFields('al');
   initFirebase();
   renderAll();
 </script>
