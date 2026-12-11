@@ -398,7 +398,7 @@
   </div>
 
   <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-    <div class="shift-box" title="Imposta l'orario di default dei nuovi promemoria in base al turno">
+    <div class="shift-box" title="Scegli il turno corrente o attiva l'alternanza settimanale">
       <button class="shift-btn active" id="btn-shift-morning" onclick="setShift('morning')">☀️ Mattina (06-14)</button>
       <button class="shift-btn" id="btn-shift-afternoon" onclick="setShift('afternoon')">🌙 Pomeriggio (14-22)</button>
       <button class="shift-btn" id="btn-shift-auto" onclick="toggleAutoShift()">Alternanza: OFF</button>
@@ -499,7 +499,7 @@
         </div>
 <div class="form-group"><label for="al-mode">Modalità orario</label><select id="al-mode" onchange="updateReminderFields('al')"><option value="fixed">Orario fisso</option><option value="shift">In base al turno</option></select></div>
 <div class="form-group" id="al-days-box" hidden><label>Giorni di avviso</label><div style="display:flex;flex-wrap:wrap;gap:8px"><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="0"> Dom</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="1"> Lun</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="2"> Mar</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="3"> Mer</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="4"> Gio</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="5"> Ven</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="6"> Sab</label></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('al',[1,2,3,4,5])">Lun–Ven</button><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('al',[0,6])">Weekend</button></div></div>
-<div class="form-group" id="al-shift-box" hidden><label for="al-morning">Turno mattina (06–14)</label><input type="time" id="al-morning"><label for="al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="al-afternoon"><small>Avvisi nella app; Teams non riprogramma gli orari al cambio turno.</small></div>
+<div class="form-group" id="al-shift-box" hidden><label for="al-morning">Turno mattina (06–14)</label><input type="time" id="al-morning"><label for="al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="al-afternoon"><small>Solo promemoria nella app: invio Teams non attivo per questa modalità. Eventuali avvisi Teams già programmati restano attivi.</small></div>
       </div>
       <button class="btn" onclick="addAlert()">💾 Salva Promemoria</button>
     </div>
@@ -754,7 +754,7 @@
       </div>
 <div class="form-group"><label for="edit-al-mode">Modalità orario</label><select id="edit-al-mode" onchange="updateReminderFields('edit-al')"><option value="fixed">Orario fisso</option><option value="shift">In base al turno</option></select></div>
 <div class="form-group" id="edit-al-days-box" hidden><label>Giorni di avviso</label><div style="display:flex;flex-wrap:wrap;gap:8px"><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="0"> Dom</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="1"> Lun</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="2"> Mar</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="3"> Mer</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="4"> Gio</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="5"> Ven</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="6"> Sab</label></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('edit-al',[1,2,3,4,5])">Lun–Ven</button><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('edit-al',[0,6])">Weekend</button></div></div>
-<div class="form-group" id="edit-al-shift-box" hidden><label for="edit-al-morning">Turno mattina (06–14)</label><input type="time" id="edit-al-morning"><label for="edit-al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="edit-al-afternoon"><small>Avvisi nella app; Teams non riprogramma gli orari al cambio turno.</small></div>
+<div class="form-group" id="edit-al-shift-box" hidden><label for="edit-al-morning">Turno mattina (06–14)</label><input type="time" id="edit-al-morning"><label for="edit-al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="edit-al-afternoon"><small>Solo promemoria nella app: invio Teams non attivo per questa modalità. Eventuali avvisi Teams già programmati restano attivi.</small></div>
     </div>
     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
       <button class="btn btn-outline" onclick="closeEditAlertModal()">Annulla</button>
@@ -1028,7 +1028,7 @@
     const freq=get('freq'), timeMode=get('mode'), days=[...document.querySelectorAll('[data-reminder-day="'+p+'"]:checked')].map(e=>Number(e.value));
     let nextDate=get('date')||todayISO();
     const time=get('time')||getActiveShiftTime(), morningTime=get('morning'), afternoonTime=get('afternoon');
-    const valid=t=>/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(t);
+    const valid=t=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
     if(freq==='custom'&&!days.length){alert('Seleziona almeno un giorno.');return null;}
     if(timeMode==='shift'&&(!valid(morningTime)||!valid(afternoonTime))){alert('Inserisci entrambi gli orari del turno.');return null;}
     if(timeMode==='fixed'&&!valid(time)){alert('Inserisci un orario valido.');return null;}
