@@ -499,7 +499,7 @@
         </div>
 <div class="form-group"><label for="al-mode">Modalità orario</label><select id="al-mode" onchange="updateReminderFields('al')"><option value="fixed">Orario fisso</option><option value="shift">In base al turno</option></select></div>
 <div class="form-group" id="al-days-box" hidden><label>Giorni di avviso</label><div style="display:flex;flex-wrap:wrap;gap:8px"><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="0"> Dom</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="1"> Lun</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="2"> Mar</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="3"> Mer</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="4"> Gio</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="5"> Ven</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="al" value="6"> Sab</label></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('al',[1,2,3,4,5])">Lun–Ven</button><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('al',[0,6])">Weekend</button></div></div>
-<div class="form-group" id="al-shift-box" hidden><label for="al-morning">Turno mattina (06–14)</label><input type="time" id="al-morning"><label for="al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="al-afternoon"><small>Solo promemoria nella app: invio Teams non attivo per questa modalità. Eventuali avvisi Teams già programmati restano attivi.</small></div>
+<div class="form-group" id="al-shift-box" hidden><label for="al-morning">Turno mattina (06–14)</label><input type="time" id="al-morning"><label for="al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="al-afternoon"><small>Con Teams configurato su questo dispositivo, il prossimo avviso viene programmato al salvataggio e poi ogni volta che premi «Fatto».</small></div>
       </div>
       <button class="btn" onclick="addAlert()">💾 Salva Promemoria</button>
     </div>
@@ -513,7 +513,7 @@
               <th>Attività</th>
               <th>Progetto</th>
               <th>Frequenza</th>
-              <th>Scadenza & Orario</th>
+              <th>Prossimo avviso</th>
               <th>Azioni</th>
             </tr>
           </thead>
@@ -754,7 +754,7 @@
       </div>
 <div class="form-group"><label for="edit-al-mode">Modalità orario</label><select id="edit-al-mode" onchange="updateReminderFields('edit-al')"><option value="fixed">Orario fisso</option><option value="shift">In base al turno</option></select></div>
 <div class="form-group" id="edit-al-days-box" hidden><label>Giorni di avviso</label><div style="display:flex;flex-wrap:wrap;gap:8px"><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="0"> Dom</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="1"> Lun</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="2"> Mar</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="3"> Mer</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="4"> Gio</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="5"> Ven</label><label style="display:inline-flex;align-items:center;gap:4px"><input type="checkbox" data-reminder-day="edit-al" value="6"> Sab</label></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('edit-al',[1,2,3,4,5])">Lun–Ven</button><button type="button" class="btn btn-outline btn-sm" onclick="selectReminderDays('edit-al',[0,6])">Weekend</button></div></div>
-<div class="form-group" id="edit-al-shift-box" hidden><label for="edit-al-morning">Turno mattina (06–14)</label><input type="time" id="edit-al-morning"><label for="edit-al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="edit-al-afternoon"><small>Solo promemoria nella app: invio Teams non attivo per questa modalità. Eventuali avvisi Teams già programmati restano attivi.</small></div>
+<div class="form-group" id="edit-al-shift-box" hidden><label for="edit-al-morning">Turno mattina (06–14)</label><input type="time" id="edit-al-morning"><label for="edit-al-afternoon">Turno pomeriggio (14–22)</label><input type="time" id="edit-al-afternoon"><small>Modificare il promemoria non sposta gli avvisi già programmati su Teams.</small></div>
     </div>
     <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
       <button class="btn btn-outline" onclick="closeEditAlertModal()">Annulla</button>
@@ -1333,12 +1333,13 @@
   /* Manda a Power Automate il promemoria: il flusso aspetta l'ora e scrive su Teams.
      'quando' è in UTC (ISO). Se manca l'URL non fa nulla. */
   function sendAlertToTeams(al) {
-    if (al.timeMode==='shift' || !localStorage.getItem('cr_teams_webhook')) return;
-    const quando = new Date(al.nextDate + 'T' + (al.time || '08:30') + ':00');
+    const webhook = localStorage.getItem('cr_teams_webhook');
+    if (!webhook) return;
+    const quando = new Date(al.nextDate + 'T' + reminderTime(al) + ':00');
     if (isNaN(quando.getTime())) return;
     const pr = (state.projects || []).find(x => x.id === al.projectId);
     const testo = JSON.stringify({ titolo: al.title, quando: quando.toISOString(), progetto: pr ? pr.name : '', freq: al.freq });
-    fetch(localStorage.getItem('cr_teams_webhook'), {
+    fetch(webhook, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: testo
