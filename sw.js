@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todoapp-v13';
+const CACHE_NAME = 'todoapp-v14';
 const ASSETS = ['./index.html', './rilevazioni-nc.js?v=3', './manifest.json', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
