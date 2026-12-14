@@ -703,6 +703,13 @@
     </div>
 
     <div class="card">
+      <h3>Administrator — Promemoria cloud</h3>
+      <p>Controllo del servizio centralizzato. Attivazione riservata alla migrazione verificata.</p>
+      <button type="button" class="btn btn-outline" onclick="inspectReminderCloud()">Aggiorna stato servizio</button>
+      <button type="button" class="btn btn-outline" disabled title="Disponibile dopo il collaudo" onclick="activateReminderCloud()">Attiva invio cloud</button>
+      <button type="button" class="btn btn-outline" onclick="pauseReminderCloud()">Sospendi invio cloud</button>
+      <pre id="reminder-cloud-status" style="white-space:pre-wrap;overflow-wrap:anywhere;" aria-live="polite">Stato non ancora verificato.</pre>
+      <hr>
       <h3>💬 Avvisi su Microsoft Teams (Power Automate)</h3>
       <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:10px;">
         Incolla qui l'indirizzo del flusso di Power Automate. Resta salvato solo su questo dispositivo (non va nel cloud). Premi "Invia prova" per controllare che il messaggio arrivi su Teams.
@@ -865,6 +872,18 @@
     });
   }
 
+  async function updateLinkedLifecycle(id, changes) {
+    return mutateLinked(id, async (tx,ref,old) => {
+      const reminderRef = db.collection('reminder_linked').doc(id);
+      const snapshot = await tx.get(reminderRef);
+      tx.update(ref,changes);
+      if (snapshot.exists) {
+        const reminder = JSON.parse(snapshot.data().payload);
+        tx.set(reminderRef,{payload:JSON.stringify({...reminder,...changes})});
+      }
+    });
+  }
+
   async function linkedOperation(id, perform) {
     if (linkedPending.has(id)) return;
     linkedPending.add(id);
@@ -874,7 +893,31 @@
     finally { linkedPending.delete(id); renderBoard(); }
   }
 
+  async function registerLinkedCloudReminder(id) {
+    const item = linkedTasks.get(id);
+    if (!item || item.status === 'done' || item.archived || !/^\d{4}-\d{2}-\d{2}$/.test(item.date || '')) return;
+    const morningTime = prompt('Orario turno mattina (HH:MM)', '09:00');
+    if (morningTime === null) return;
+    const afternoonTime = prompt('Orario turno pomeriggio (HH:MM)', '17:00');
+    if (afternoonTime === null) return;
+    const valid = t => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
+    if (!valid(morningTime) || !valid(afternoonTime)) return alert('Inserisci orari validi.');
+    if (!confirm('Registrare il promemoria cloud per questa azione?')) return;
+    await linkedOperation(id, async () => {
+      await mutateLinked(id,(tx,ref,old) => {
+        if (old.date !== item.date || old.status === 'done') throw Error('Azione modificata: riprova.');
+        const schedule = {state:'cloud',timeMode:'shift',morningTime,afternoonTime};
+        tx.update(ref,{['reminders.'+old.date]:schedule});
+        tx.set(db.collection('reminder_linked').doc(id), {
+          payload: JSON.stringify({id,title:old.title,nextDate:old.date,projectId:'ps_linked_actions',timeMode:'shift',morningTime,afternoonTime,status:old.status,archived:false})
+        });
+      });
+      alert('Promemoria cloud registrato.');
+    });
+  }
+
   async function remindLinkedOnTeams(id) {
+    if (state.settings?.cloudReminders === true) return registerLinkedCloudReminder(id);
     const item = linkedTasks.get(id);
     const webhook = localStorage.getItem('cr_teams_webhook');
     if (!item || !/^\d{4}-\d{2}-\d{2}$/.test(item.date || '') || item.status === 'done') return;
@@ -945,11 +988,18 @@
         if (snap.exists && remoteRev !== cloudRev) return { conflict: true, remote: snap.data() };
         mine.rev = remoteRev + 1;
         tx.set(ref, mine);
-        // Parallel synchronization for dry-run validation only.
-        const alerts = (mine.alerts || []).map(({id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime}) => ({id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime}));
-        const {shift,autoShift,shiftAnchor} = mine.settings || {};
-        const projects = (mine.projects || []).map(({id,name}) => ({id,name}));
-        tx.set(db.collection('reminder_queue').doc('current'), {payload: JSON.stringify({alerts,projects,settings:{shift,autoShift,shiftAnchor}})});
+        // Always synchronize the activation flag, including when disabling.
+        {
+          const alerts = (mine.alerts || []).map(a => {
+            const {id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime}=a;
+            return {id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime};
+          });
+          const {shift,autoShift,shiftAnchor}=mine.settings || {};
+          const projects=(mine.projects||[]).map(({id,name})=>({id,name}));
+          tx.set(db.collection('reminder_queue').doc('current'), {
+            payload: JSON.stringify({enabled:mine.settings?.cloudReminders===true,alerts,projects,settings:{shift,autoShift,shiftAnchor}})
+          });
+        }
         return { rev: mine.rev };
       });
       if (res.conflict) {
@@ -1086,7 +1136,7 @@
   function moveTask(id, newStatus) {
     if (linkedTasks.has(id)) {
       if (!['todo','doing','test','done'].includes(newStatus)) return;
-      return linkedOperation(id, () => mutateLinked(id,(tx,ref) => tx.update(ref,{status:newStatus})));
+      return linkedOperation(id, () => updateLinkedLifecycle(id,{status:newStatus}));
     }
     const t = state.tasks.find(x => x.id === id);
     if (t) { t.status = newStatus; saveState(); }
@@ -1095,7 +1145,7 @@
   function deleteTask(id) {
     if (!confirm(linkedTasks.has(id) ? 'Rimuovere la scheda da ToDoApp? L’azione resta nel fascicolo.' : 'Eliminare questa scheda?')) return;
     if (linkedTasks.has(id)) {
-      return linkedOperation(id, () => mutateLinked(id,(tx,ref) => tx.update(ref,{archived:true})));
+      return linkedOperation(id, () => updateLinkedLifecycle(id,{archived:true}));
     }
     state.tasks = state.tasks.filter(x => x.id !== id);
     saveState();
@@ -1343,7 +1393,81 @@
 
   /* Manda a Power Automate il promemoria: il flusso aspetta l'ora e scrive su Teams.
      'quando' è in UTC (ISO). Se manca l'URL non fa nulla. */
+  async function activateReminderCloud() {
+    if (!db || !auth?.currentUser) return alert('Accedi a Firebase.');
+    if (!confirm('Hai verificato il collaudo, disattivato il vecchio flusso e controllato gli invii già programmati?')) return;
+    try {
+      await cloudQueue;
+      const ref=db.collection('control_room').doc('main_data');
+      const queueRef=db.collection('reminder_queue').doc('current');
+      await db.runTransaction(async tx=>{
+        const main=await tx.get(ref);
+        const queue=await tx.get(queueRef);
+        if(!main.exists || !queue.exists) throw Error('Archivio non disponibile');
+        const data=main.data();
+        const alerts=(data.alerts||[]).map(({id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime})=>({id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime}));
+        const projects=(data.projects||[]).map(({id,name})=>({id,name}));
+        const {shift,autoShift,shiftAnchor}=data.settings||{};
+        tx.set(queueRef,{payload:JSON.stringify({enabled:true,alerts,projects,settings:{shift,autoShift,shiftAnchor}})});
+        tx.update(ref,{'settings.cloudReminders':true,rev:(data.rev||0)+1});
+      });
+      await inspectReminderCloud();
+      alert('Modalità cloud abilitata in Firebase. Verifica che il servizio automatico sia operativo.');
+    }catch{alert('Attivazione non confermata. Controlla Firebase.');}
+  }
+
+  async function pauseReminderCloud() {
+    if (!db || !auth?.currentUser) return alert('Accedi a Firebase.');
+    if (!confirm('Sospendere gli invii cloud? Il vecchio flusso non riprogramma automaticamente le scadenze.')) return;
+    try {
+      await cloudQueue;
+      const ref=db.collection('control_room').doc('main_data');
+      const queueRef=db.collection('reminder_queue').doc('current');
+      await db.runTransaction(async tx=>{
+        const main=await tx.get(ref);
+        const queue=await tx.get(queueRef);
+        if(!main.exists || !queue.exists) throw Error('Archivio non disponibile');
+        const data=JSON.parse(queue.data().payload);
+        tx.set(queueRef,{payload:JSON.stringify({...data,enabled:false})});
+        tx.update(ref,{'settings.cloudReminders':false,rev:(main.data().rev||0)+1});
+      });
+      await inspectReminderCloud();
+      alert('Invio cloud sospeso. Verifica eventuali invii già in corso e riprogramma manualmente le scadenze nel vecchio sistema.');
+    }catch{alert('Sospensione non confermata. Verifica Firebase prima di procedere.');}
+  }
+
+  async function inspectReminderCloud() {
+    const out=document.getElementById('reminder-cloud-status');
+    if(!db){out.textContent='Firebase non connesso.';return;}
+    out.textContent='Verifica in corso…';
+    try {
+      const q=await db.collection('reminder_queue').doc('current').get({source:'server'});
+      const data=q.exists?JSON.parse(q.data().payload):null;
+      const records=await db.collection('reminder_delivery').orderBy('updatedAt','desc').limit(50).get({source:'server'});
+      const linked=await db.collection('reminder_linked').get({source:'server'});
+      const activeLinked=linked.docs.map(d=>JSON.parse(d.data().payload)).filter(a=>!a.archived&&['todo','doing'].includes(a.status));
+      const heartbeat=await db.collection('reminder_delivery').doc('_heartbeat').get({source:'server'});
+      const last=heartbeat.exists?heartbeat.data().updatedAt?.toDate():null;
+      const recent=records.docs.filter(d=>d.id!=='_heartbeat').map(d=>d.data());
+      const review=recent.filter(d=>d.status==='review'||d.status==='sending').length;
+      const accepted=recent.find(d=>d.status==='accepted');
+      out.textContent=[
+        'Firebase: raggiungibile',
+        'Modalità cloud: '+(state.settings?.cloudReminders===true?'abilitata':'disabilitata'),
+        'Promemoria sincronizzati: '+(data?.alerts?.length??0),
+        'Azioni correttive con promemoria attivo: '+activeLinked.length,
+        'Ultimo controllo registrato: '+(last?.toLocaleString('it-IT')||'nessuno'),
+        'Frequenza prevista: ogni 5 minuti dopo attivazione (possibili ritardi GitHub)',
+        'Invio cloud autorizzato: '+(data?.enabled===true?'sì':'no'),
+        'Ultima richiesta accettata (ultimi 50 registri): '+(accepted?.updatedAt?.toDate().toLocaleString('it-IT')||'nessuna'),
+        'Invii da verificare (ultimi 50 registri): '+review,
+        'Accettazione webhook non equivale a consegna Teams.'
+      ].join('\n');
+    }catch(e){out.textContent='Verifica non riuscita. Controllare connessione e autorizzazioni Firebase.';}
+  }
+
   function sendAlertToTeams(al) {
+    if (state.settings?.cloudReminders === true) return;
     const webhook = localStorage.getItem('cr_teams_webhook');
     if (!webhook) return;
     const quando = new Date(al.nextDate + 'T' + reminderTime(al) + ':00');
