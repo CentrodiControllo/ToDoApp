@@ -37,7 +37,7 @@ async function linkedReminders(){
 const linked=await linkedReminders();
 const due=pending({...state,alerts:[...(state.alerts||[]),...linked],projects:[...(state.projects||[]),{id:'ps_linked_actions',name:'ProblemSolvingApp'}]});
 const live=process.env.SCHEDULER_SEND==='true';
-if(live && state.enabled!==true)throw Error('Live delivery disabled: activation required');
+if(live && state.enabled!==true){console.log('Live delivery disabled');process.exit(0);}
 const webhook=process.env.TEAMS_SCHEDULER_WEBHOOK;
 if(live && !webhook)throw Error('Missing Teams secret');
 let unsent=0;
@@ -55,6 +55,12 @@ for(const item of due){
  unsent++;
  if(!live)continue;
  // Reserve before sending. Ambiguous failures require administrator review.
+ const fresh=await read('reminder_queue/current');
+ const current=JSON.parse(fresh?.fields?.payload?.stringValue||'{}');
+ if(current.enabled!==true)break;
+ const currentLinked=await linkedReminders();
+ const stillDue=pending({...current,alerts:[...(current.alerts||[]),...currentLinked],projects:[...(current.projects||[]),{id:'ps_linked_actions',name:'ProblemSolvingApp'}]});
+ if(!stillDue.some(a=>a.key===item.key&&a.time===item.time&&a.title===item.title&&a.project===item.project))continue;
  if(!await write(id,'sending',true))continue;
  try {
    const response=await fetch(webhook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({titolo:item.title,progetto:item.project}),signal:AbortSignal.timeout(20000),redirect:'error'});
