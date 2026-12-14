@@ -879,7 +879,31 @@
     finally { linkedPending.delete(id); renderBoard(); }
   }
 
+  async function registerLinkedCloudReminder(id) {
+    const item = linkedTasks.get(id);
+    if (!item || item.status === 'done' || item.archived || !/^\d{4}-\d{2}-\d{2}$/.test(item.date || '')) return;
+    const morningTime = prompt('Orario turno mattina (HH:MM)', '09:00');
+    if (morningTime === null) return;
+    const afternoonTime = prompt('Orario turno pomeriggio (HH:MM)', '17:00');
+    if (afternoonTime === null) return;
+    const valid = t => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
+    if (!valid(morningTime) || !valid(afternoonTime)) return alert('Inserisci orari validi.');
+    if (!confirm('Registrare il promemoria cloud per questa azione?')) return;
+    await linkedOperation(id, async () => {
+      await mutateLinked(id,(tx,ref,old) => {
+        if (old.date !== item.date || old.status === 'done') throw Error('Azione modificata: riprova.');
+        const schedule = {state:'cloud',timeMode:'shift',morningTime,afternoonTime};
+        tx.update(ref,{['reminders.'+old.date]:schedule});
+        tx.set(db.collection('reminder_linked').doc(id), {
+          payload: JSON.stringify({id,title:old.title,nextDate:old.date,projectId:'ps_linked_actions',timeMode:'shift',morningTime,afternoonTime,status:old.status,archived:false})
+        });
+      });
+      alert('Promemoria cloud registrato.');
+    });
+  }
+
   async function remindLinkedOnTeams(id) {
+    if (state.settings?.cloudReminders === true) return registerLinkedCloudReminder(id);
     const item = linkedTasks.get(id);
     const webhook = localStorage.getItem('cr_teams_webhook');
     if (!item || !/^\d{4}-\d{2}-\d{2}$/.test(item.date || '') || item.status === 'done') return;
