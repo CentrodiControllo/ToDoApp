@@ -1,4 +1,4 @@
-name: Reminder check (dry run)
+name: Reminder check (cloud)
 on:
   workflow_dispatch:
   schedule:
@@ -19,9 +19,9 @@ jobs:
           node-version: '22'
       - name: Test timing and shifts offline
         run: node scheduler/schedule.test.mjs
-      - name: Check reminders with isolated synthetic test only
+      - name: Check production reminders when Firebase enabled
         env:
           FIREBASE_SCHEDULER_PASSWORD: ${{ secrets.FIREBASE_SCHEDULER_PASSWORD }}
           TEAMS_SCHEDULER_WEBHOOK: ${{ secrets.TEAMS_SCHEDULER_WEBHOOK }}
-          SCHEDULER_SEND: 'isolated-test'
+          SCHEDULER_SEND: 'production'
         run: node scheduler/check.mjs
