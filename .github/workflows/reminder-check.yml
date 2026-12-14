@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Test timing and shifts offline
+        run: node scheduler/schedule.test.mjs
       - name: Check reminders without sending
         env:
           FIREBASE_SCHEDULER_PASSWORD: ${{ secrets.FIREBASE_SCHEDULER_PASSWORD }}
