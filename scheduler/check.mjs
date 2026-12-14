@@ -18,8 +18,26 @@ const queue=await read('reminder_queue/current');
 const raw=queue?.fields?.payload?.stringValue;
 if(!raw){console.log('No queue configured');process.exit(0);}
 const state=JSON.parse(raw);
-const due=pending(state);
+async function linkedReminders(){
+ const items=[];
+ let token='';
+ do {
+   const url=base+'reminder_linked?pageSize=100'+(token?'&pageToken='+encodeURIComponent(token):'');
+   const response=await fetch(url,{headers});
+   if(!response.ok)throw Error('Linked reminder read failed: '+response.status);
+   const page=await response.json();
+   for(const doc of page.documents||[]){
+     const item=JSON.parse(doc.fields.payload.stringValue);
+     if(!item.archived && item.status!=='done' && ['todo','doing'].includes(item.status)) items.push({...item,projectId:'ps_linked_actions'});
+   }
+   token=page.nextPageToken||'';
+ }while(token);
+ return items;
+}
+const linked=await linkedReminders();
+const due=pending({...state,alerts:[...(state.alerts||[]),...linked],projects:[...(state.projects||[]),{id:'ps_linked_actions',name:'ProblemSolvingApp'}]});
 const live=process.env.SCHEDULER_SEND==='true';
+if(live && state.enabled!==true)throw Error('Live delivery disabled: activation required');
 const webhook=process.env.TEAMS_SCHEDULER_WEBHOOK;
 if(live && !webhook)throw Error('Missing Teams secret');
 let unsent=0;
