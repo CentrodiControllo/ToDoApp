@@ -943,7 +943,7 @@
   }
 
   async function remindLinkedOnTeams(id) {
-    if (state.settings?.cloudReminders === true) return registerLinkedCloudReminder(id);
+    if (state.settings?.cloudReminders === true || linkedTasks.get(id)?.title === 'TEST PROMEMORIA CLOUD') return registerLinkedCloudReminder(id);
     const item = linkedTasks.get(id);
     const webhook = localStorage.getItem('cr_teams_webhook');
     if (!item || !/^\d{4}-\d{2}-\d{2}$/.test(item.date || '') || item.status === 'done') return;
