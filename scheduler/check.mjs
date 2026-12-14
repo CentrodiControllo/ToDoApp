@@ -18,9 +18,26 @@ const queue=await read('reminder_queue/current');
 const raw=queue?.fields?.payload?.stringValue;
 if(!raw){console.log('No queue configured');process.exit(0);}
 const state=JSON.parse(raw);
-const due=pending(state);
-const live=process.env.SCHEDULER_SEND==='true';
-if(live && (!Array.isArray(state.alerts) || state.alerts.length!==1 || state.alerts[0].id!=='test001' || state.alerts[0].title!=='Promemoria di collaudo')) throw Error('Live test blocked: only the isolated test reminder is permitted');
+async function linkedReminders(){
+ const items=[];
+ let token='';
+ do {
+   const url=base+'reminder_linked?pageSize=100'+(token?'&pageToken='+encodeURIComponent(token):'');
+   const response=await fetch(url,{headers});
+   if(!response.ok)throw Error('Linked reminder read failed: '+response.status);
+   const page=await response.json();
+   for(const doc of page.documents||[]){
+     const item=JSON.parse(doc.fields.payload.stringValue);
+     if(!item.archived && item.status!=='done' && ['todo','doing'].includes(item.status)) items.push({...item,projectId:'ps_linked_actions'});
+   }
+   token=page.nextPageToken||'';
+ }while(token);
+ return items;
+}
+const linked=await linkedReminders();
+const due=pending({...state,alerts:[...(state.alerts||[]),...linked],projects:[...(state.projects||[]),{id:'ps_linked_actions',name:'ProblemSolvingApp'}]});
+const live=false; // Production dry-run validation: no webhook delivery.
+if(live && state.enabled!==true){console.log('Live delivery disabled');process.exit(0);}
 const webhook=process.env.TEAMS_SCHEDULER_WEBHOOK;
 if(live && !webhook)throw Error('Missing Teams secret');
 let unsent=0;
@@ -31,12 +48,19 @@ async function write(id,status,create=false){
  if(!r.ok)throw Error('Delivery record failed: '+r.status);
  return true;
 }
+await write('_heartbeat','checking');
 for(const item of due){
  const id=Buffer.from(item.key).toString('base64url');
  if(await read('reminder_delivery/'+id))continue;
  unsent++;
  if(!live)continue;
  // Reserve before sending. Ambiguous failures require administrator review.
+ const fresh=await read('reminder_queue/current');
+ const current=JSON.parse(fresh?.fields?.payload?.stringValue||'{}');
+ if(current.enabled!==true)break;
+ const currentLinked=await linkedReminders();
+ const stillDue=pending({...current,alerts:[...(current.alerts||[]),...currentLinked],projects:[...(current.projects||[]),{id:'ps_linked_actions',name:'ProblemSolvingApp'}]});
+ if(!stillDue.some(a=>a.key===item.key&&a.time===item.time&&a.title===item.title&&a.project===item.project))continue;
  if(!await write(id,'sending',true))continue;
  try {
    const response=await fetch(webhook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({titolo:item.title,progetto:item.project}),signal:AbortSignal.timeout(20000),redirect:'error'});
@@ -47,4 +71,5 @@ for(const item of due){
    throw Error('Delivery uncertain; administrator review required');
  }
 }
+await write('_heartbeat','checked');
 console.log((live?'Live':'Dry run')+': '+unsent+' new pending reminders.');
