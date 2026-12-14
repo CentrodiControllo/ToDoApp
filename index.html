@@ -870,6 +870,18 @@
     });
   }
 
+  async function updateLinkedLifecycle(id, changes) {
+    return mutateLinked(id, async (tx,ref,old) => {
+      const reminderRef = db.collection('reminder_linked').doc(id);
+      const snapshot = await tx.get(reminderRef);
+      tx.update(ref,changes);
+      if (snapshot.exists) {
+        const reminder = JSON.parse(snapshot.data().payload);
+        tx.set(reminderRef,{payload:JSON.stringify({...reminder,...changes})});
+      }
+    });
+  }
+
   async function linkedOperation(id, perform) {
     if (linkedPending.has(id)) return;
     linkedPending.add(id);
@@ -1122,7 +1134,7 @@
   function moveTask(id, newStatus) {
     if (linkedTasks.has(id)) {
       if (!['todo','doing','test','done'].includes(newStatus)) return;
-      return linkedOperation(id, () => mutateLinked(id,(tx,ref) => tx.update(ref,{status:newStatus})));
+      return linkedOperation(id, () => updateLinkedLifecycle(id,{status:newStatus}));
     }
     const t = state.tasks.find(x => x.id === id);
     if (t) { t.status = newStatus; saveState(); }
@@ -1131,7 +1143,7 @@
   function deleteTask(id) {
     if (!confirm(linkedTasks.has(id) ? 'Rimuovere la scheda da ToDoApp? L’azione resta nel fascicolo.' : 'Eliminare questa scheda?')) return;
     if (linkedTasks.has(id)) {
-      return linkedOperation(id, () => mutateLinked(id,(tx,ref) => tx.update(ref,{archived:true})));
+      return linkedOperation(id, () => updateLinkedLifecycle(id,{archived:true}));
     }
     state.tasks = state.tasks.filter(x => x.id !== id);
     saveState();
