@@ -1002,6 +1002,10 @@
     if(al.timeMode==='shift') return (shiftForDate(al.nextDate,settings)==='morning'?al.morningTime:al.afternoonTime)||al.time||'08:30';
     return al.time||'08:30';
   }
+  function reminderIsDue(al) {
+    const when = new Date(al.nextDate + 'T' + reminderTime(al) + ':00');
+    return Number.isFinite(when.getTime()) && when.getTime() <= Date.now();
+  }
   function weekday(date) { return new Date(date+'T00:00:00Z').getUTCDay(); }
   function nextSelectedDate(date, days) {
     for(let i=0;i<7;i++){const d=addDaysISO(date,i);if(days.includes(weekday(d)))return d;}
@@ -1141,7 +1145,7 @@
 
   function completeAlert(id) {
     const al = state.alerts.find(x => x.id === id);
-    if (!al) return;
+    if (!al || !reminderIsDue(al)) return;
     const today = todayISO();
     if (al.freq === 'daily') al.nextDate = addDaysISO(today, 1);
     else if (al.freq === 'weekly') al.nextDate = nextSelectedDate(addDaysISO(today,1),[weekday(al.nextDate)]);
@@ -1500,7 +1504,7 @@
     const alerts = document.getElementById('alerts-tbody');
     alerts.innerHTML = state.alerts.map(al => {
       const proj = state.projects.find(p => p.id === al.projectId) || { name: al.projectId === '__other__' ? 'Altro' : 'Generale', color: '#64748b' };
-      const isDue = al.nextDate <= today;
+      const isDue = reminderIsDue(al);
       const alTime = reminderTime(al);
       const dayNames=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
       const freqLabel=al.freq==='custom'&&Array.isArray(al.days)?al.days.map(d=>dayNames[d]).filter(Boolean).join(', '):freqMap[al.freq]||al.freq;
@@ -1517,7 +1521,7 @@
   <div style="display:grid; grid-template-columns:110px 36px 36px; gap:6px; align-items:center;">
 
     ${isDue
-      ? `<button class="btn btn-sm" data-alert-complete style="width:110px; height:32px; box-sizing:border-box; padding:0; display:flex; align-items:center; justify-content:center; border-radius:12px; background:linear-gradient(160deg,#e1f8ed,#a9ddc7); color:#116b48; border:1px solid #ffffff; box-shadow:inset 0 1px 5px #ffffff;">✔ Fatto</button>`
+      ? `<button class="btn btn-sm" data-alert-complete style="width:110px; height:32px; box-sizing:border-box; padding:0; display:flex; align-items:center; justify-content:center; border-radius:12px; background:linear-gradient(160deg,#e1f8ed,#a9ddc7); color:#116b48; border:1px solid #ffffff; box-shadow:inset 0 1px 5px #ffffff;">✔ Segna fatto</button>`
       : `<span style="width:110px; height:32px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; border-radius:12px; background:linear-gradient(160deg,#f8efff,#d5b9ef); color:#593680; border:1px solid #ffffff; box-shadow:inset 0 1px 5px #ffffff; font-size:0.78rem; font-weight:600;">Programmato</span>`}
 
     <button class="btn btn-outline btn-sm" style="width:36px; height:32px; padding:0; display:flex; align-items:center; justify-content:center;" data-alert-edit title="Modifica testo, data o orario">✏️</button>
@@ -1573,8 +1577,11 @@
       lastCheckedDay = currentDay;
       document.getElementById('al-date').value = currentDay;
       renderAll();
+    } else {
+      const due = state.alerts.filter(reminderIsDue).length;
+      if (document.getElementById('bell-badge').textContent !== String(due) && !document.querySelector('.modal.open') && !['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)) renderAll();
     }
-  }, 60000);
+  }, 15000);
 
   document.getElementById('al-date').value = todayISO();
   document.getElementById('al-time').value = getActiveShiftTime();
