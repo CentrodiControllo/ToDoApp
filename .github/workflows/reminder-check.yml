@@ -1,0 +1,22 @@
+name: Reminder check (dry run)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reminder-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check reminders without sending
+        env:
+          FIREBASE_SCHEDULER_PASSWORD: ${{ secrets.FIREBASE_SCHEDULER_PASSWORD }}
+          SCHEDULER_SEND: 'false'
+        run: node scheduler/check.mjs
