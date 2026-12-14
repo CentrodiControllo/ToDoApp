@@ -703,6 +703,11 @@
     </div>
 
     <div class="card">
+      <h3>Administrator — Promemoria cloud</h3>
+      <p>Servizio in collaudo. Il sistema precedente resta operativo.</p>
+      <button type="button" class="btn btn-outline" onclick="inspectReminderCloud()">Aggiorna stato servizio</button>
+      <pre id="reminder-cloud-status" style="white-space:pre-wrap;overflow-wrap:anywhere;" aria-live="polite">Stato non ancora verificato.</pre>
+      <hr>
       <h3>💬 Avvisi su Microsoft Teams (Power Automate)</h3>
       <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:10px;">
         Incolla qui l'indirizzo del flusso di Power Automate. Resta salvato solo su questo dispositivo (non va nel cloud). Premi "Invia prova" per controllare che il messaggio arrivi su Teams.
@@ -1348,6 +1353,28 @@
 
   /* Manda a Power Automate il promemoria: il flusso aspetta l'ora e scrive su Teams.
      'quando' è in UTC (ISO). Se manca l'URL non fa nulla. */
+  async function inspectReminderCloud() {
+    const out=document.getElementById('reminder-cloud-status');
+    if(!db){out.textContent='Firebase non connesso.';return;}
+    out.textContent='Verifica in corso…';
+    try {
+      const q=await db.collection('reminder_queue').doc('current').get({source:'server'});
+      const data=q.exists?JSON.parse(q.data().payload):null;
+      const records=await db.collection('reminder_delivery').orderBy('updatedAt','desc').limit(50).get({source:'server'});
+      const recent=records.docs.map(d=>d.data());
+      const review=recent.filter(d=>d.status==='review'||d.status==='sending').length;
+      const accepted=recent.find(d=>d.status==='accepted');
+      out.textContent=[
+        'Firebase: raggiungibile',
+        'Modalità cloud: '+(state.settings?.cloudReminders===true?'abilitata':'disabilitata'),
+        'Promemoria sincronizzati: '+(data?.alerts?.length??0),
+        'Ultima richiesta accettata (ultimi 50 registri): '+(accepted?.updatedAt?.toDate().toLocaleString('it-IT')||'nessuna'),
+        'Invii da verificare (ultimi 50 registri): '+review,
+        'Accettazione webhook non equivale a consegna Teams.'
+      ].join('\n');
+    }catch(e){out.textContent='Verifica non riuscita. Controllare connessione e autorizzazioni Firebase.';}
+  }
+
   function sendAlertToTeams(al) {
     const webhook = localStorage.getItem('cr_teams_webhook');
     if (!webhook) return;
