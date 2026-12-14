@@ -706,6 +706,7 @@
       <h3>Administrator — Promemoria cloud</h3>
       <p>Controllo del servizio centralizzato. Attivazione riservata alla migrazione verificata.</p>
       <button type="button" class="btn btn-outline" onclick="inspectReminderCloud()">Aggiorna stato servizio</button>
+      <button type="button" class="btn btn-outline" onclick="pauseReminderCloud()">Sospendi invio cloud</button>
       <pre id="reminder-cloud-status" style="white-space:pre-wrap;overflow-wrap:anywhere;" aria-live="polite">Stato non ancora verificato.</pre>
       <hr>
       <h3>💬 Avvisi su Microsoft Teams (Power Automate)</h3>
@@ -986,16 +987,16 @@
         if (snap.exists && remoteRev !== cloudRev) return { conflict: true, remote: snap.data() };
         mine.rev = remoteRev + 1;
         tx.set(ref, mine);
-        // Cloud scheduler: atomic projection, only when explicitly enabled.
-        if (mine.settings?.cloudReminders === true) {
+        // Always synchronize the activation flag, including when disabling.
+        {
           const alerts = (mine.alerts || []).map(a => {
             const {id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime}=a;
             return {id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime};
           });
-          const {shift,autoShift,shiftAnchor}=mine.settings;
+          const {shift,autoShift,shiftAnchor}=mine.settings || {};
           const projects=(mine.projects||[]).map(({id,name})=>({id,name}));
           tx.set(db.collection('reminder_queue').doc('current'), {
-            payload: JSON.stringify({alerts,projects,settings:{shift,autoShift,shiftAnchor}})
+            payload: JSON.stringify({enabled:mine.settings?.cloudReminders===true,alerts,projects,settings:{shift,autoShift,shiftAnchor}})
           });
         }
         return { rev: mine.rev };
@@ -1389,6 +1390,26 @@
 
   /* Manda a Power Automate il promemoria: il flusso aspetta l'ora e scrive su Teams.
      'quando' è in UTC (ISO). Se manca l'URL non fa nulla. */
+  async function pauseReminderCloud() {
+    if (!db || !auth?.currentUser) return alert('Accedi a Firebase.');
+    if (!confirm('Sospendere gli invii cloud? Il vecchio flusso non riprogramma automaticamente le scadenze.')) return;
+    try {
+      await cloudQueue;
+      const ref=db.collection('control_room').doc('main_data');
+      const queueRef=db.collection('reminder_queue').doc('current');
+      await db.runTransaction(async tx=>{
+        const main=await tx.get(ref);
+        const queue=await tx.get(queueRef);
+        if(!main.exists || !queue.exists) throw Error('Archivio non disponibile');
+        const data=JSON.parse(queue.data().payload);
+        tx.set(queueRef,{payload:JSON.stringify({...data,enabled:false})});
+        tx.update(ref,{'settings.cloudReminders':false,rev:(main.data().rev||0)+1});
+      });
+      await inspectReminderCloud();
+      alert('Invio cloud sospeso. Verifica eventuali invii già in corso e riprogramma manualmente le scadenze nel vecchio sistema.');
+    }catch{alert('Sospensione non confermata. Verifica Firebase prima di procedere.');}
+  }
+
   async function inspectReminderCloud() {
     const out=document.getElementById('reminder-cloud-status');
     if(!db){out.textContent='Firebase non connesso.';return;}
@@ -1420,6 +1441,7 @@
   }
 
   function sendAlertToTeams(al) {
+    if (state.settings?.cloudReminders === true) return;
     const webhook = localStorage.getItem('cr_teams_webhook');
     if (!webhook) return;
     const quando = new Date(al.nextDate + 'T' + reminderTime(al) + ':00');
