@@ -1338,7 +1338,7 @@
     const quando = new Date(al.nextDate + 'T' + reminderTime(al) + ':00');
     if (isNaN(quando.getTime())) return;
     const pr = (state.projects || []).find(x => x.id === al.projectId);
-    const testo = JSON.stringify({ titolo: al.title, quando: quando.toISOString(), progetto: pr ? pr.name : '', freq: al.freq });
+    const testo = JSON.stringify({ titolo: al.title, quando: quando.toISOString(), progetto: al.projectId === '__other__' ? 'Altro' : (pr ? pr.name : ''), freq: al.freq });
     fetch(webhook, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1478,9 +1478,10 @@
     document.getElementById('active-shift-time-label').textContent = getActiveShiftTime();
 
     const projOptions = state.projects.map(p => `<option value="${taskText(p.id)}">${taskText(p.name)}</option>`).join('');
+    const otherOption = '<option value="__other__">Altro</option>';
     document.getElementById('quick-project').innerHTML = projOptions;
-    document.getElementById('al-project').innerHTML = projOptions;
-    document.getElementById('edit-al-project').innerHTML = projOptions;
+    document.getElementById('al-project').innerHTML = otherOption + projOptions;
+    document.getElementById('edit-al-project').innerHTML = otherOption + projOptions;
 
     renderBoard();
 
@@ -1498,7 +1499,7 @@
 
     const alerts = document.getElementById('alerts-tbody');
     alerts.innerHTML = state.alerts.map(al => {
-      const proj = state.projects.find(p => p.id === al.projectId) || { name: 'Generale', color: '#64748b' };
+      const proj = state.projects.find(p => p.id === al.projectId) || { name: al.projectId === '__other__' ? 'Altro' : 'Generale', color: '#64748b' };
       const isDue = al.nextDate <= today;
       const alTime = reminderTime(al);
       const dayNames=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
