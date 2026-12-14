@@ -1494,6 +1494,7 @@
   }
 
   function sendAlertToTeams(al) {
+    if (al.title === 'TEST CLOUD FINALE 1412' && al.projectId === '__other__' && al.freq === 'once') return;
     if (state.settings?.cloudReminders === true) return;
     const webhook = localStorage.getItem('cr_teams_webhook');
     if (!webhook) return;
