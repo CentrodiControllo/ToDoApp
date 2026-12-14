@@ -704,7 +704,7 @@
 
     <div class="card">
       <h3>Administrator — Promemoria cloud</h3>
-      <p>Servizio in collaudo. Il sistema precedente resta operativo.</p>
+      <p>Controllo del servizio centralizzato. Attivazione riservata alla migrazione verificata.</p>
       <button type="button" class="btn btn-outline" onclick="inspectReminderCloud()">Aggiorna stato servizio</button>
       <pre id="reminder-cloud-status" style="white-space:pre-wrap;overflow-wrap:anywhere;" aria-live="polite">Stato non ancora verificato.</pre>
       <hr>
@@ -1397,13 +1397,21 @@
       const q=await db.collection('reminder_queue').doc('current').get({source:'server'});
       const data=q.exists?JSON.parse(q.data().payload):null;
       const records=await db.collection('reminder_delivery').orderBy('updatedAt','desc').limit(50).get({source:'server'});
-      const recent=records.docs.map(d=>d.data());
+      const linked=await db.collection('reminder_linked').get({source:'server'});
+      const activeLinked=linked.docs.map(d=>JSON.parse(d.data().payload)).filter(a=>!a.archived&&['todo','doing'].includes(a.status));
+      const heartbeat=await db.collection('reminder_delivery').doc('_heartbeat').get({source:'server'});
+      const last=heartbeat.exists?heartbeat.data().updatedAt?.toDate():null;
+      const recent=records.docs.filter(d=>d.id!=='_heartbeat').map(d=>d.data());
       const review=recent.filter(d=>d.status==='review'||d.status==='sending').length;
       const accepted=recent.find(d=>d.status==='accepted');
       out.textContent=[
         'Firebase: raggiungibile',
         'Modalità cloud: '+(state.settings?.cloudReminders===true?'abilitata':'disabilitata'),
         'Promemoria sincronizzati: '+(data?.alerts?.length??0),
+        'Azioni correttive con promemoria attivo: '+activeLinked.length,
+        'Ultimo controllo registrato: '+(last?.toLocaleString('it-IT')||'nessuno'),
+        'Frequenza prevista: ogni 5 minuti dopo attivazione (possibili ritardi GitHub)',
+        'Invio cloud autorizzato: '+(data?.enabled===true?'sì':'no'),
         'Ultima richiesta accettata (ultimi 50 registri): '+(accepted?.updatedAt?.toDate().toLocaleString('it-IT')||'nessuna'),
         'Invii da verificare (ultimi 50 registri): '+review,
         'Accettazione webhook non equivale a consegna Teams.'
