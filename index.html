@@ -1163,6 +1163,8 @@
   }
 
   function deleteAlert(id) {
+    const al = state.alerts.find(x => x.id === id);
+    if (!al || !confirm('Sei sicuro di voler cancellare il promemoria «' + al.title + '»?')) return;
     state.alerts = state.alerts.filter(x => x.id !== id);
     saveState();
   }
