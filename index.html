@@ -896,20 +896,33 @@
   async function registerLinkedCloudReminder(id) {
     const item = linkedTasks.get(id);
     if (!item || item.status === 'done' || item.archived || !/^\d{4}-\d{2}-\d{2}$/.test(item.date || '')) return;
-    const morningTime = prompt('Orario turno mattina (HH:MM)', '09:00');
-    if (morningTime === null) return;
-    const afternoonTime = prompt('Orario turno pomeriggio (HH:MM)', '17:00');
-    if (afternoonTime === null) return;
+    const mode = prompt('Scegli orario: 1 = fisso, 2 = in base al turno', '2');
+    if (mode === null) return;
+    if (mode !== '1' && mode !== '2') return alert('Scegli 1 oppure 2.');
     const valid = t => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
-    if (!valid(morningTime) || !valid(afternoonTime)) return alert('Inserisci orari validi.');
+    let schedule;
+    if (mode === '1') {
+      const time = prompt('Orario fisso (HH:MM)', '09:00');
+      if (time === null) return;
+      if (!valid(time)) return alert('Inserisci un orario valido.');
+      schedule = {state:'cloud',timeMode:'fixed',time};
+    } else {
+      const morningTime = prompt('Orario turno mattina (HH:MM)', '09:00');
+      if (morningTime === null) return;
+      const afternoonTime = prompt('Orario turno pomeriggio (HH:MM)', '17:00');
+      if (afternoonTime === null) return;
+      if (!valid(morningTime) || !valid(afternoonTime)) return alert('Inserisci orari validi.');
+      schedule = {state:'cloud',timeMode:'shift',morningTime,afternoonTime};
+    }
+    const when = new Date(item.date+'T'+reminderTime({...schedule,nextDate:item.date})+':00');
+    if (!Number.isFinite(when.getTime()) || when.getTime() <= Date.now()) return alert('Il promemoria deve essere nel futuro.');
     if (!confirm('Registrare il promemoria cloud per questa azione?')) return;
     await linkedOperation(id, async () => {
       await mutateLinked(id,(tx,ref,old) => {
         if (old.date !== item.date || old.status === 'done') throw Error('Azione modificata: riprova.');
-        const schedule = {state:'cloud',timeMode:'shift',morningTime,afternoonTime};
         tx.update(ref,{['reminders.'+old.date]:schedule});
         tx.set(db.collection('reminder_linked').doc(id), {
-          payload: JSON.stringify({id,title:old.title,nextDate:old.date,projectId:'ps_linked_actions',timeMode:'shift',morningTime,afternoonTime,status:old.status,archived:false})
+          payload: JSON.stringify({id,title:old.title,nextDate:old.date,projectId:'ps_linked_actions',...schedule,status:old.status,archived:false})
         });
       });
       alert('Promemoria cloud registrato.');
