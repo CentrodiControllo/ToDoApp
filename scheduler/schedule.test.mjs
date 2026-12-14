@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {pending,reminderTime} from './schedule.mjs';
+const settings={shift:'morning',autoShift:true,shiftAnchor:'2026-12-14'};
+const a={id:'fictional',title:'Test',nextDate:'2026-12-14',timeMode:'shift',morningTime:'09:30',afternoonTime:'16:30'};
+assert.equal(reminderTime(a,settings),'09:30');
+assert.equal(reminderTime({...a,nextDate:'2026-12-21'},settings),'16:30');
+assert.equal(reminderTime({...a,nextDate:'2026-12-28'},settings),'09:30');
+const state={alerts:[a],settings};
+assert.equal(pending(state,{},new Date('2026-12-14T08:29:00Z')).length,0);
+assert.equal(pending(state,{},new Date('2026-12-14T08:30:00Z')).length,1);
+assert.equal(pending(state,{'fictional:2026-12-14':true},new Date('2026-12-14T09:00:00Z')).length,0);
+const future={alerts:[{...a,nextDate:'2027-02-04',timeMode:'fixed',time:'15:30'}],settings};
+assert.equal(pending(future,{},new Date('2026-12-14T12:00:00Z')).length,0);
+assert.equal(pending(future,{},new Date('2027-02-04T14:30:00Z')).length,1);
+const summer={alerts:[{...a,nextDate:'2027-07-01',timeMode:'fixed',time:'09:30'}],settings};
+assert.equal(pending(summer,{},new Date('2027-07-01T07:29:00Z')).length,0);
+assert.equal(pending(summer,{},new Date('2027-07-01T07:30:00Z')).length,1);
+console.log('All 10 timing assertions passed');
