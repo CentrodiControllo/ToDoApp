@@ -945,6 +945,11 @@
         if (snap.exists && remoteRev !== cloudRev) return { conflict: true, remote: snap.data() };
         mine.rev = remoteRev + 1;
         tx.set(ref, mine);
+        // Parallel synchronization for dry-run validation only.
+        const alerts = (mine.alerts || []).map(({id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime}) => ({id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime}));
+        const {shift,autoShift,shiftAnchor} = mine.settings || {};
+        const projects = (mine.projects || []).map(({id,name}) => ({id,name}));
+        tx.set(db.collection('reminder_queue').doc('current'), {payload: JSON.stringify({alerts,projects,settings:{shift,autoShift,shiftAnchor}})});
         return { rev: mine.rev };
       });
       if (res.conflict) {
