@@ -920,12 +920,25 @@
     await linkedOperation(id, async () => {
       await mutateLinked(id,(tx,ref,old) => {
         if (old.date !== item.date || old.status === 'done') throw Error('Azione modificata: riprova.');
-        tx.update(ref,{['reminders.'+old.date]:schedule});
+        const reminders = Object.fromEntries(Object.entries(old.reminders || {}).filter(([,r])=>r.state!=='cloud'));
+        reminders[old.date]=schedule;
+        tx.update(ref,{reminders});
         tx.set(db.collection('reminder_linked').doc(id), {
           payload: JSON.stringify({id,title:old.title,nextDate:old.date,projectId:'ps_linked_actions',...schedule,status:old.status,archived:false})
         });
       });
       alert('Promemoria cloud registrato.');
+    });
+  }
+
+  async function deleteLinkedCloudReminder(id) {
+    if (!confirm('Cancellare soltanto il promemoria cloud? L’azione correttiva resterà invariata.')) return;
+    await linkedOperation(id, async () => {
+      await mutateLinked(id,(tx,ref,old) => {
+        const reminders = Object.fromEntries(Object.entries(old.reminders || {}).filter(([,r])=>r.state!=='cloud'));
+        tx.update(ref,{reminders});
+        tx.delete(db.collection('reminder_linked').doc(id));
+      });
     });
   }
 
@@ -1536,7 +1549,7 @@
     const linked = [...linkedTasks].map(([id,action]) => ({
       id, projectId:linkedProject, site:'Azione correttiva', status:action.status,
       title:action.title, desc:action.caseTitle, owner:action.owner, date:action.date,
-      reminder:action.reminders?.[action.date], linked:true
+      reminder:action.reminders?.[action.date] || Object.values(action.reminders || {}).find(r=>r.state==='cloud'), linked:true
     }));
     const tasks = [...state.tasks,...linked,...(window.ncRilevazioni?.tasks() ?? [])];
     const linkedStatus = document.getElementById('linked-actions-status');
@@ -1570,7 +1583,7 @@
         const proj = t.nc ? {name:'Rilevazioni NC',color:'#8b5cf6'} : t.linked ? {name:'ProblemSolvingApp',color:'#22707a'}
           : state.projects.find(p => p.id === t.projectId) || {name:'Altro',color:'#64748b'};
         const pending = linkedPending.has(t.id);
-        const reminderMessage = {sent:'Promemoria Teams programmato',sending:'Invio Teams da verificare',uncertain:'Invio Teams da verificare'}[t.reminder?.state];
+        const reminderMessage = {cloud:'Promemoria cloud registrato',sent:'Promemoria Teams programmato',sending:'Invio Teams da verificare',uncertain:'Invio Teams da verificare'}[t.reminder?.state];
         const canRemind = t.linked && !pending && !t.reminder &&
           /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') && t.date >= todayISO() && t.status !== 'done';
         return `
@@ -1594,7 +1607,8 @@
                 <option value="done" ${t.status==='done'?'selected':''}>✅ Fatto</option>
               </select>
               <button class="btn btn-outline btn-sm" ${pending?'disabled':''} data-task-delete>🗑️</button>
-              ${canRemind ? `<button class="btn btn-outline btn-sm" data-task-remind>Promemoria Teams</button>` : ''}`}
+              ${canRemind ? `<button class="btn btn-outline btn-sm" data-task-remind>Promemoria Teams</button>` : ''}
+              ${t.linked && !pending && t.reminder?.state==='cloud' ? `<button class="btn btn-outline btn-sm" data-task-remind-edit ${t.status==='done'?'disabled':''}>Modifica promemoria</button><button class="btn btn-outline btn-sm" data-task-remind-delete>Cancella promemoria</button>` : ''}`}
             </div>
           </div>`;
       }).join('');
@@ -1611,6 +1625,8 @@
         status.addEventListener('change', () => moveTask(task.id, status.value));
         card.querySelector('[data-task-delete]').addEventListener('click', () => deleteTask(task.id));
         card.querySelector('[data-task-remind]')?.addEventListener('click', () => remindLinkedOnTeams(task.id));
+        card.querySelector('[data-task-remind-edit]')?.addEventListener('click', () => registerLinkedCloudReminder(task.id));
+        card.querySelector('[data-task-remind-delete]')?.addEventListener('click', () => deleteLinkedCloudReminder(task.id));
       });
     });
   }
