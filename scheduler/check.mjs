@@ -20,6 +20,7 @@ if(!raw){console.log('No queue configured');process.exit(0);}
 const state=JSON.parse(raw);
 const due=pending(state);
 const live=process.env.SCHEDULER_SEND==='true';
+if(live && (!Array.isArray(state.alerts) || state.alerts.length!==1 || state.alerts[0].id!=='test001' || state.alerts[0].title!=='Promemoria di collaudo')) throw Error('Live test blocked: only the isolated test reminder is permitted');
 const webhook=process.env.TEAMS_SCHEDULER_WEBHOOK;
 if(live && !webhook)throw Error('Missing Teams secret');
 let unsent=0;
