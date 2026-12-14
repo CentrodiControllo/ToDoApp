@@ -945,6 +945,18 @@
         if (snap.exists && remoteRev !== cloudRev) return { conflict: true, remote: snap.data() };
         mine.rev = remoteRev + 1;
         tx.set(ref, mine);
+        // Cloud scheduler: atomic projection, only when explicitly enabled.
+        if (mine.settings?.cloudReminders === true) {
+          const alerts = (mine.alerts || []).map(a => {
+            const {id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime}=a;
+            return {id,title,projectId,nextDate,time,timeMode,morningTime,afternoonTime};
+          });
+          const {shift,autoShift,shiftAnchor}=mine.settings;
+          const projects=(mine.projects||[]).map(({id,name})=>({id,name}));
+          tx.set(db.collection('reminder_queue').doc('current'), {
+            payload: JSON.stringify({alerts,projects,settings:{shift,autoShift,shiftAnchor}})
+          });
+        }
         return { rev: mine.rev };
       });
       if (res.conflict) {
