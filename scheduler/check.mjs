@@ -37,8 +37,7 @@ async function linkedReminders(){
 const linked=await linkedReminders();
 const due=pending({...state,alerts:[...(state.alerts||[]),...linked],projects:[...(state.projects||[]),{id:'ps_linked_actions',name:'ProblemSolvingApp'}]});
 const testTitle='TEST CLOUD FINALE 1412';
-const live=process.env.SCHEDULER_SEND==='isolated-test';
-if(live && state.enabled===true){console.log('Isolated test disabled while production enabled');process.exit(0);}
+const live=process.env.SCHEDULER_SEND==='production' && state.enabled===true;
 const webhook=process.env.TEAMS_SCHEDULER_WEBHOOK;
 if(live && !webhook)throw Error('Missing Teams secret');
 let unsent=0;
@@ -54,14 +53,13 @@ for(const item of due){
  const id=Buffer.from(item.key).toString('base64url');
  if(await read('reminder_delivery/'+id))continue;
  unsent++;
- if(!live || item.title!==testTitle || item.project!=='Altro' || !/^a_\d+$/.test(item.id))continue;
+ if(!live || item.title===testTitle)continue;
  // Reserve before sending. Ambiguous failures require administrator review.
  const fresh=await read('reminder_queue/current');
  const current=JSON.parse(fresh?.fields?.payload?.stringValue||'{}');
- if(current.enabled===true)break;
+ if(current.enabled!==true)break;
  const currentLinked=await linkedReminders();
  const stillDue=pending({...current,alerts:[...(current.alerts||[]),...currentLinked],projects:[...(current.projects||[]),{id:'ps_linked_actions',name:'ProblemSolvingApp'}]});
- if(!(current.alerts||[]).some(a=>a.id===item.id && a.title===testTitle && a.projectId==='__other__' && a.freq==='once'))continue;
  if(!stillDue.some(a=>a.key===item.key&&a.time===item.time&&a.title===item.title&&a.project===item.project))continue;
  if(!await write(id,'sending',true))continue;
  try {
