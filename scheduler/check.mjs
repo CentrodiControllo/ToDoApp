@@ -19,9 +19,31 @@ const raw=queue?.fields?.payload?.stringValue;
 if(!raw){console.log('No queue configured');process.exit(0);}
 const state=JSON.parse(raw);
 const due=pending(state);
+const live=process.env.SCHEDULER_SEND==='true';
+const webhook=process.env.TEAMS_SCHEDULER_WEBHOOK;
+if(live && !webhook)throw Error('Missing Teams secret');
 let unsent=0;
+async function write(id,status,create=false){
+ const url=create?base+'reminder_delivery?documentId='+id:base+'reminder_delivery/'+id;
+ const r=await fetch(url,{method:create?'POST':'PATCH',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({fields:{status:{stringValue:status},updatedAt:{timestampValue:new Date().toISOString()}}})});
+ if(create&&r.status===409)return false;
+ if(!r.ok)throw Error('Delivery record failed: '+r.status);
+ return true;
+}
 for(const item of due){
  const id=Buffer.from(item.key).toString('base64url');
- if(!await read('reminder_delivery/'+id))unsent++;
+ if(await read('reminder_delivery/'+id))continue;
+ unsent++;
+ if(!live)continue;
+ // Reserve before sending. Ambiguous failures require administrator review.
+ if(!await write(id,'sending',true))continue;
+ try {
+   const response=await fetch(webhook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({titolo:item.title,progetto:item.project}),signal:AbortSignal.timeout(20000),redirect:'error'});
+   if(!response.ok)throw Error('Webhook rejected');
+   await write(id,'accepted');
+ } catch {
+   await write(id,'review');
+   throw Error('Delivery uncertain; administrator review required');
+ }
 }
-console.log('Dry run: '+unsent+' pending reminders. No messages sent.');
+console.log((live?'Live':'Dry run')+': '+unsent+' new pending reminders.');
