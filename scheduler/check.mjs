@@ -48,6 +48,7 @@ async function write(id,status,create=false){
  if(!r.ok)throw Error('Delivery record failed: '+r.status);
  return true;
 }
+await write('_heartbeat','checking');
 for(const item of due){
  const id=Buffer.from(item.key).toString('base64url');
  if(await read('reminder_delivery/'+id))continue;
@@ -64,4 +65,5 @@ for(const item of due){
    throw Error('Delivery uncertain; administrator review required');
  }
 }
+await write('_heartbeat','checked');
 console.log((live?'Live':'Dry run')+': '+unsent+' new pending reminders.');
