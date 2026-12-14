@@ -19,8 +19,9 @@ jobs:
           node-version: '22'
       - name: Test timing and shifts offline
         run: node scheduler/schedule.test.mjs
-      - name: Check reminders without sending
+      - name: Check reminders with isolated synthetic test only
         env:
           FIREBASE_SCHEDULER_PASSWORD: ${{ secrets.FIREBASE_SCHEDULER_PASSWORD }}
-          SCHEDULER_SEND: 'false'
+          TEAMS_SCHEDULER_WEBHOOK: ${{ secrets.TEAMS_SCHEDULER_WEBHOOK }}
+          SCHEDULER_SEND: 'isolated-test'
         run: node scheduler/check.mjs
