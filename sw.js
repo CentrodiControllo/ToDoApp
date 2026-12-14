@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todoapp-v14';
+const CACHE_NAME = 'todoapp-v15';
 const ASSETS = ['./index.html', './rilevazioni-nc.js?v=3', './manifest.json', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
@@ -15,14 +15,16 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, {cache: 'no-cache'})
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy)).catch(() => {}));
+        }
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(async () => (await caches.match(e.request)) || (e.request.mode === 'navigate' ? await caches.match('./index.html') : undefined) || Response.error())
   );
 });
