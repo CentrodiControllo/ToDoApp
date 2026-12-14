@@ -896,20 +896,21 @@
   async function registerLinkedCloudReminder(id) {
     const item = linkedTasks.get(id);
     if (!item || item.status === 'done' || item.archived || !/^\d{4}-\d{2}-\d{2}$/.test(item.date || '')) return;
-    const mode = prompt('Scegli orario: 1 = fisso, 2 = in base al turno', '2');
+    const previous = item.reminders?.[item.date] || Object.values(item.reminders || {}).find(r => r.state === 'cloud') || {};
+    const mode = prompt('Scegli orario: 1 = fisso, 2 = in base al turno', previous.timeMode === 'fixed' ? '1' : '2');
     if (mode === null) return;
     if (mode !== '1' && mode !== '2') return alert('Scegli 1 oppure 2.');
     const valid = t => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t);
     let schedule;
     if (mode === '1') {
-      const time = prompt('Orario fisso (HH:MM)', '09:00');
+      const time = prompt('Orario fisso (HH:MM)', previous.time || '09:00');
       if (time === null) return;
       if (!valid(time)) return alert('Inserisci un orario valido.');
       schedule = {state:'cloud',timeMode:'fixed',time};
     } else {
-      const morningTime = prompt('Orario turno mattina (HH:MM)', '09:00');
+      const morningTime = prompt('Orario turno mattina (HH:MM)', previous.morningTime || '09:00');
       if (morningTime === null) return;
-      const afternoonTime = prompt('Orario turno pomeriggio (HH:MM)', '17:00');
+      const afternoonTime = prompt('Orario turno pomeriggio (HH:MM)', previous.afternoonTime || '17:00');
       if (afternoonTime === null) return;
       if (!valid(morningTime) || !valid(afternoonTime)) return alert('Inserisci orari validi.');
       schedule = {state:'cloud',timeMode:'shift',morningTime,afternoonTime};
