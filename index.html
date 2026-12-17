@@ -187,6 +187,24 @@
     }
     .chip.active { outline: 2px solid var(--primary); }
 
+    .board-alerts { margin-bottom: 12px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+    .board-alerts > summary { cursor: pointer; font-weight: 700; font-size: .86rem; }
+    .board-alert-counts { display: inline-flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 0 8px; vertical-align: middle; }
+    .board-alert-count { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-2); border: 1px solid var(--border); padding: 3px 7px; border-radius: 99px; font-size: .73rem; font-weight: 600; }
+    .board-alert-count::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--alert-accent); }
+    .board-alerts-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 8px; margin-top: 10px; }
+    .board-alert-group { min-width: 0; border-top: 2px solid var(--alert-accent); background: var(--bg); padding: 7px; border-radius: 7px; }
+    .board-alert-group h4 { margin: 0 0 4px; font-size: .8rem; }
+    .board-alert-list { display: grid; gap: 4px; max-height: 158px; overflow-y: auto; }
+    .board-alert-row { text-align: left; width: 100%; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; font-size: .78rem; overflow-wrap: anywhere; }
+    .board-alert-row small { display: block; color: var(--text-muted); font-size: .71rem; margin-top: 2px; }
+    .board-alert-empty { color: var(--text-muted); font-size: .75rem; }
+    .board-alert-highlight { outline: 2px solid var(--primary); outline-offset: -2px; }
+    @media (max-width: 600px) {
+      .board-alert-counts { display: flex; margin-left: 0; }
+      .board-alerts-grid { grid-template-columns: 1fr; }
+      .board-alert-list { max-height: 120px; }
+    }
     .kanban-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
@@ -460,6 +478,10 @@
   <!-- 1. KANBAN -->
   <section id="tab-kanban" class="view-section active">
     <p id="linked-actions-status" role="status" hidden></p>
+    <details class="board-alerts" id="board-alerts" open>
+      <summary>🔔 Promemoria <span class="board-alert-counts" id="board-alert-counts"></span></summary>
+      <div class="board-alerts-grid" id="board-alerts-grid"></div>
+    </details>
     <div class="filters" id="project-filters"></div>
     <div class="kanban-grid">
       <div class="kanban-col">
@@ -1809,6 +1831,49 @@
     });
   }
 
+  function boardAlertGroups(alerts, today=todayISO()) {
+    const end=addDaysISO(today,7);
+    const groups=[
+      {label:'Scaduti',color:'#dc5757',rows:[]},
+      {label:'Oggi',color:'#e4a038',rows:[]},
+      {label:'Prossimi 7 giorni',color:'#668bdd',rows:[]}
+    ];
+    for (const al of alerts) {
+      if (!al || typeof al.nextDate!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(al.nextDate)) continue;
+      const date=new Date(al.nextDate+'T12:00:00Z');
+      if(!Number.isFinite(date.getTime()) || date.toISOString().slice(0,10)!==al.nextDate) continue;
+      const i=al.nextDate<today?0:al.nextDate===today?1:al.nextDate<=end?2:-1;
+      if(i>=0) groups[i].rows.push(al);
+    }
+    for(const group of groups) group.rows.sort((a,b)=>a.nextDate.localeCompare(b.nextDate)
+      || reminderTime(a).localeCompare(reminderTime(b)) || String(a.title??'').localeCompare(String(b.title??''),'it'));
+    return groups;
+  }
+  function showBoardAlert(id) {
+    switchTab('alerts');
+    document.querySelectorAll('.board-alert-highlight').forEach(el=>el.classList.remove('board-alert-highlight'));
+    const index=state.alerts.findIndex(al=>al.id===id);
+    const row=document.getElementById('alerts-tbody').children[index];
+    if(row) {
+      row.classList.add('board-alert-highlight');
+      row.scrollIntoView({block:'center',behavior:'smooth'});
+      row.querySelector('button')?.focus({preventScroll:true});
+    }
+  }
+  function renderBoardAlerts() {
+    const groups=boardAlertGroups(state.alerts||[]);
+    const counts=document.getElementById('board-alert-counts');
+    counts.innerHTML=groups.map(g=>`<span class="board-alert-count" style="--alert-accent:${g.color}">${g.label}: ${g.rows.length}</span>`).join('');
+    const grid=document.getElementById('board-alerts-grid');
+    grid.innerHTML=groups.map(g=>`<div class="board-alert-group" style="--alert-accent:${g.color}">
+      <h4>${g.label}</h4><div class="board-alert-list">${g.rows.length?g.rows.map(al=>{
+        const project=state.projects.find(p=>p.id===al.projectId)?.name||(al.projectId==='__other__'?'Altro':'Generale');
+        const date=al.nextDate.slice(8,10)+'/'+al.nextDate.slice(5,7);
+        return `<button type="button" class="board-alert-row" data-board-alert="${taskText(al.id)}"><strong>${taskText(al.title)}</strong><small>${date} · ${taskText(reminderTime(al))} · ${taskText(project)}</small></button>`;
+      }).join(''):'<span class="board-alert-empty">Nessun promemoria</span>'}</div></div>`).join('');
+    grid.querySelectorAll('[data-board-alert]').forEach(button=>button.addEventListener('click',()=>showBoardAlert(button.dataset.boardAlert)));
+  }
+
   function renderAll() {
     document.documentElement.style.setProperty('--primary', state.settings.primaryColor);
     document.getElementById('meta-theme-color').content = state.settings.primaryColor;
@@ -1878,6 +1943,7 @@
       row.querySelector('[data-alert-delete]').addEventListener('click', () => deleteAlert(alertItem.id));
     });
 
+    renderBoardAlerts();
     const bellBadge = document.getElementById('bell-badge');
     bellBadge.textContent = dueCount;
     bellBadge.classList.toggle('has-due', dueCount > 0);
