@@ -3,8 +3,29 @@ const project='centrodicontrollo-388ee';
 const apiKey='AIzaSyBmhkKww3N-F4btREviYOcM2Z9mRuHLlcg';
 const password=process.env.FIREBASE_SCHEDULER_PASSWORD;
 if(!password) throw Error('Missing Firebase secret');
-const login=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'scheduler@controlroom.example',password,returnSecureToken:true})});
-if(!login.ok) throw Error('Firebase authentication failed: '+login.status);
+// Retry only the initial authentication, before reading or sending reminders.
+async function authenticateFirebase(request, pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ const delays=[2000,5000];
+ for(let attempt=0;attempt<=delays.length;attempt++){
+   let response;
+   try {
+     response=await request();
+   } catch {
+     if(attempt===delays.length)throw Error('Firebase authentication failed: network error or timeout');
+   }
+   if(response?.ok)return response;
+   if(response){
+     const status=response.status;
+     const retryable=status===408||status===429||(status>=500&&status<=599);
+     if(!retryable||attempt===delays.length)throw Error('Firebase authentication failed: '+status);
+     // Release the unsuccessful response without logging credentials or its body.
+     if(response.body)void response.body.cancel().catch(()=>{});
+   }
+   console.warn('Firebase authentication temporarily unavailable ('+(response?.status??'network error or timeout')+'); retry '+(attempt+2)+'/3');
+   await pause(delays[attempt]);
+ }
+}
+const login=await authenticateFirebase(()=>fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'scheduler@controlroom.example',password,returnSecureToken:true}),signal:AbortSignal.timeout(15000)}));
 const {idToken}=await login.json();
 const base='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/';
 const headers={Authorization:'Bearer '+idToken};
