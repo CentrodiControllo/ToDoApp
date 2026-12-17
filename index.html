@@ -223,6 +223,23 @@
     .task-title { font-size: 0.9rem; font-weight: 600; margin-bottom: 5px; line-height: 1.35; }
     .task-desc { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 9px; line-height: 1.35; }
     .task-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .task-checklist { margin: 8px 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+    .checklist-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .79rem; }
+    .checklist-summary progress { flex: 1; min-width: 55px; height: 8px; accent-color: var(--success); }
+    .checklist-toggle { background: none; border: 0; color: var(--text); cursor: pointer; font-size: .78rem; padding: 5px 0; }
+    .checklist-items { list-style: none; display: grid; gap: 7px; padding: 0; margin: 6px 0; }
+    .checklist-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: .79rem; }
+    .checklist-item span { flex: 1; min-width: 75px; overflow-wrap: anywhere; }
+    .checklist-item[data-done="true"] span { text-decoration: line-through; color: var(--text-muted); }
+    .checklist-item select { max-width: 100%; font-size: .76rem; padding: 4px; }
+    .checklist-dialog { width: min(94vw, 520px); max-height: 85vh; overflow-y: auto; margin: auto; padding: 18px; border: 1px solid var(--border); border-radius: 16px; color: var(--text); background: var(--surface); }
+    .checklist-dialog::backdrop { background: rgba(0,0,0,.55); }
+    .checklist-dialog h3 { margin: 0 0 8px; }
+    .checklist-editor-row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .checklist-editor-row input { flex: 1; min-width: 110px; width: auto; }
+    .checklist-editor-row select { width: auto; font-size: .8rem; }
+    .checklist-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .checklist-highlight { outline: 2px solid var(--primary); outline-offset: 3px; }
     .task-actions select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; font-size: 0.75rem; }
 
     .card {
@@ -429,6 +446,7 @@
       <span id="quick-alert-fields" style="display:none; align-items:center; gap:6px; flex-wrap:wrap;">
         <button type="button" class="btn btn-outline" onclick="openQuickReminder()">Configura frequenza e orari</button>
       </span>
+      <button class="btn btn-outline" type="button" id="quick-checklist" onclick="openQuickChecklist()">+ Checklist</button>
       <button class="btn" onclick="addQuickTask()">+ Aggiungi</button>
   </div>
 
@@ -770,6 +788,17 @@
   </div>
 </div>
 
+<dialog id="checklist-dialog" class="checklist-dialog" aria-labelledby="checklist-heading">
+  <h3 id="checklist-heading">Checklist</h3>
+  <div id="checklist-name" class="task-title"></div>
+  <div id="checklist-editor"></div>
+  <p id="checklist-message" role="status" class="task-desc"></p>
+  <button type="button" class="btn btn-outline btn-sm" onclick="addChecklistRow()">+ Aggiungi fase</button>
+  <div class="checklist-dialog-actions">
+    <button type="button" class="btn btn-outline" onclick="closeChecklist()">Annulla</button>
+    <button type="button" class="btn" onclick="saveChecklist()">Salva checklist</button>
+  </div>
+</dialog>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -1140,6 +1169,129 @@
   function toggleQuickAlertFields() {
     const on = document.getElementById('quick-is-alert').checked;
     document.getElementById('quick-alert-fields').style.display = on ? 'inline-flex' : 'none';
+    document.getElementById('quick-checklist').disabled = on;
+  }
+
+  const checklistExpanded = new Set();
+  const checklistStates = {todo:'Da fare', doing:'In corso', done:'Fatto'};
+  let checklistDraft = null;
+  let checklistFocusId = new URLSearchParams(location.search).get('task');
+  function checklistItems(task) {
+    return Array.isArray(task?.checklist) ? task.checklist.filter(item =>
+      item && typeof item.id === 'string' && typeof item.title === 'string' &&
+      item.title.trim() && Object.hasOwn(checklistStates,item.status)) : [];
+  }
+  function checklistId() {
+    return typeof crypto.randomUUID === 'function' ? crypto.randomUUID() :
+      'cl_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+  }
+  function checklistDerived(items) {
+    if (!items.length) return null;
+    if (items.every(item => item.status === 'done')) return 'done';
+    return items.some(item => item.status !== 'todo') ? 'doing' : 'todo';
+  }
+  function applyChecklistStatus(task) {
+    const next = checklistDerived(checklistItems(task));
+    if (next && (next === 'done' || task.status !== 'test')) task.status = next;
+  }
+  function checklistOptions(status) {
+    return Object.entries(checklistStates).map(([key,label]) =>
+      `<option value="${key}" ${key===status?'selected':''}>${label}</option>`).join('');
+  }
+  function openQuickChecklist() {
+    const input = document.getElementById('quick-text');
+    if (document.getElementById('quick-is-alert').checked) return;
+    if (!input.value.trim()) { input.focus(); return; }
+    const task = {id:'t_'+Date.now()+'_'+Math.random().toString(36).slice(2),
+      title:input.value.trim(),projectId:document.getElementById('quick-project').value,
+      site:document.getElementById('quick-site').value,status:'todo',desc:'Inserito da Inbox rapida'};
+    checklistDraft = {task,original:null,items:[]};
+    addChecklistRow(false);
+    showChecklistEditor();
+  }
+  function openTaskChecklist(id) {
+    const task = state.tasks.find(t => t.id === id);
+    if (!task) return;
+    const items = checklistItems(task).map(item=>({...item}));
+    checklistDraft = {task:{id,title:task.title},original:JSON.stringify(task.checklist ?? []),items};
+    if (!items.length) addChecklistRow(false);
+    showChecklistEditor();
+  }
+  function showChecklistEditor() {
+    document.getElementById('checklist-name').textContent = checklistDraft.task.title;
+    document.getElementById('checklist-message').textContent = '';
+    renderChecklistEditor();
+    document.getElementById('checklist-dialog').showModal();
+  }
+  function closeChecklist() { document.getElementById('checklist-dialog').close(); checklistDraft=null; }
+  document.getElementById('checklist-dialog').addEventListener('close',()=>{checklistDraft=null;});
+  function addChecklistRow(render=true) {
+    if (!checklistDraft || checklistDraft.items.length >= 30) return;
+    checklistDraft.items.push({id:checklistId(),title:'',status:'todo'});
+    if (render) {
+      renderChecklistEditor();
+      document.querySelector('#checklist-editor .checklist-editor-row:last-child input')?.focus();
+    }
+  }
+  function renderChecklistEditor() {
+    const host=document.getElementById('checklist-editor');
+    host.innerHTML=checklistDraft.items.map((item,i)=>`<div class="checklist-editor-row">
+      <input maxlength="200" aria-label="Fase ${i+1}" placeholder="Nome della fase" value="${taskText(item.title)}">
+      <select aria-label="Stato fase ${i+1}">${checklistOptions(item.status)}</select>
+      <button class="btn btn-outline btn-sm" type="button" data-up ${i===0?'disabled':''} aria-label="Sposta su">↑</button>
+      <button class="btn btn-outline btn-sm" type="button" data-down ${i===checklistDraft.items.length-1?'disabled':''} aria-label="Sposta giù">↓</button>
+      <button class="btn btn-outline btn-sm" type="button" data-remove aria-label="Rimuovi fase">×</button></div>`).join('');
+    [...host.children].forEach((row,i)=>{
+      row.querySelector('input').addEventListener('input',e=>{checklistDraft.items[i].title=e.target.value;});
+      row.querySelector('select').addEventListener('change',e=>{checklistDraft.items[i].status=e.target.value;});
+      function move(delta) { const other=i+delta; if(other<0||other>=checklistDraft.items.length)return;
+        [checklistDraft.items[i],checklistDraft.items[other]]=[checklistDraft.items[other],checklistDraft.items[i]]; renderChecklistEditor(); }
+      row.querySelector('[data-up]').addEventListener('click',()=>move(-1));
+      row.querySelector('[data-down]').addEventListener('click',()=>move(1));
+      row.querySelector('[data-remove]').addEventListener('click',()=>{
+        if (checklistDraft.items[i].title.trim() && !confirm('Rimuovere questa fase dalla checklist?')) return;
+        checklistDraft.items.splice(i,1);renderChecklistEditor();
+      });
+    });
+  }
+  function saveChecklist() {
+    if (!checklistDraft) return;
+    const draft=checklistDraft;
+    const items=draft.items.map(item=>({...item,title:item.title.trim()}));
+    if (items.some(item=>!item.title)) { document.getElementById('checklist-message').textContent='Completa il nome di ogni fase oppure rimuovi le righe vuote.'; return; }
+    if (draft.original===null) {
+      if (!items.length) { document.getElementById('checklist-message').textContent='Inserisci almeno una fase.'; return; }
+      const task={...draft.task,checklist:items}; applyChecklistStatus(task);
+      state.tasks.unshift(task);
+      const input=document.getElementById('quick-text');
+      if(input.value.trim()===task.title) input.value='';
+      currentFilter='ALL'; checklistExpanded.add(task.id);
+    } else {
+      const task=state.tasks.find(t=>t.id===draft.task.id);
+      if (!task || JSON.stringify(task.checklist??[])!==draft.original) {
+        document.getElementById('checklist-message').textContent='La checklist è cambiata su un altro dispositivo. Annulla e riaprila prima di salvare.'; return;
+      }
+      if (!items.length && checklistItems(task).length && !confirm('Rimuovere la checklist da questa attività?'))return;
+      if(items.length) {task.checklist=items;applyChecklistStatus(task);checklistExpanded.add(task.id);}
+      else { delete task.checklist; checklistExpanded.delete(task.id); }
+    }
+    closeChecklist(); saveState();
+  }
+  function updateChecklistItem(taskId,itemId,status) {
+    if(!Object.hasOwn(checklistStates,status)) return;
+    const task=state.tasks.find(t=>t.id===taskId);
+    const item=checklistItems(task).find(x=>x.id===itemId);
+    if(!item||item.status===status)return;
+    item.status=status; applyChecklistStatus(task); checklistExpanded.add(taskId); saveState();
+  }
+  function checklistMarkup(task) {
+    const items=checklistItems(task); if(!items.length)return '';
+    const done=items.filter(item=>item.status==='done').length;
+    const pct=Math.round(done/items.length*100),open=checklistExpanded.has(task.id);
+    return `<div class="task-checklist">
+      <div class="checklist-summary"><progress max="${items.length}" value="${done}" aria-label="Fasi completate"></progress><span>${done}/${items.length} · ${pct}%</span></div>
+      <button class="checklist-toggle" type="button" data-checklist-toggle aria-expanded="${open}">${open?'▴ Nascondi':'▾ Mostra'} checklist</button>
+      ${open?`<ul class="checklist-items">${items.map(item=>`<li class="checklist-item" data-done="${item.status==='done'}"><span>${item.status==='done'?'✓ ':''}${taskText(item.title)}</span><select data-checklist-status="${taskText(item.id)}" aria-label="Stato di ${taskText(item.title)}">${checklistOptions(item.status)}</select></li>`).join('')}</ul><button class="btn btn-outline btn-sm" type="button" data-checklist-edit>Modifica checklist</button>`:''}</div>`;
   }
 
   function addQuickTask() {
@@ -1166,7 +1318,14 @@
       return linkedOperation(id, () => updateLinkedLifecycle(id,{status:newStatus}));
     }
     const t = state.tasks.find(x => x.id === id);
-    if (t) { t.status = newStatus; saveState(); }
+    if (t) {
+      const derived=checklistDerived(checklistItems(t));
+      if (derived && newStatus !== derived && newStatus !== 'test') {
+        alert('Lo stato segue le fasi della checklist. Modifica lo stato delle singole fasi.');
+        renderBoard(); return;
+      }
+      t.status = newStatus; saveState();
+    }
   }
 
   function deleteTask(id) {
@@ -1554,6 +1713,9 @@
       reminder:action.reminders?.[action.date] || Object.values(action.reminders || {}).find(r=>r.state==='cloud'), linked:true
     }));
     const tasks = [...state.tasks,...linked,...(window.ncRilevazioni?.tasks() ?? [])];
+    if (checklistFocusId && state.tasks.some(t=>t.id===checklistFocusId)) {
+      currentFilter='ALL'; checklistExpanded.add(checklistFocusId);
+    }
     const linkedStatus = document.getElementById('linked-actions-status');
     linkedStatus.hidden = !linkedConnection;
     linkedStatus.textContent = linkedConnection;
@@ -1600,7 +1762,9 @@
               (t.owner ? 'Responsabile: '+taskText(t.owner)+'<br>' : '')+
               (t.date ? 'Scadenza: '+taskText(t.date)+'<br>' : '')+
               (reminderMessage || '')+'</div>' : ''}
+            ${!t.linked&&!t.nc?checklistMarkup(t):''}
             <div class="task-actions">
+              ${!t.linked&&!t.nc&&!checklistItems(t).length?'<button class="btn btn-outline btn-sm" type="button" data-checklist-edit>+ Checklist</button>':''}
               ${t.nc ? '<button class="btn btn-outline btn-sm" type="button" data-nc-open>Vedi rilevazione</button>' : `
               <select ${pending?'disabled':''} data-task-status>
                 <option value="todo" ${t.status==='todo'?'selected':''}>📥 Da fare</option>
@@ -1622,6 +1786,18 @@
             window.ncRilevazioni.open(task.id);
           });
           return;
+        }
+        if (!task.linked) {
+          card.querySelector('[data-checklist-toggle]')?.addEventListener('click',()=>{
+            if(checklistExpanded.has(task.id)) checklistExpanded.delete(task.id); else checklistExpanded.add(task.id);
+            renderBoard();
+          });
+          card.querySelector('[data-checklist-edit]')?.addEventListener('click',()=>openTaskChecklist(task.id));
+          card.querySelectorAll('[data-checklist-status]').forEach(select=>select.addEventListener('change',()=>updateChecklistItem(task.id,select.dataset.checklistStatus,select.value)));
+          if (checklistFocusId===task.id) {
+            checklistFocusId=null;card.classList.add('checklist-highlight');
+            requestAnimationFrame(()=>card.scrollIntoView({block:'center',behavior:'smooth'}));
+          }
         }
         const status = card.querySelector('[data-task-status]');
         status.addEventListener('change', () => moveTask(task.id, status.value));
